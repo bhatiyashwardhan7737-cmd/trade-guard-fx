@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Marks the skill's scripts as ES modules so Node runs them without warnings."
+}

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Trade Guard FX</title>
+  <link rel="stylesheet" href="panel.css">
+  <script type="module" src="panel.js"></script>
+</head>
+<body>
+  <div class="chrome">
+    <header class="top">
+      <div class="brand"><span class="seal" aria-hidden="true"></span>Trade Guard FX</div>
+      <div class="clock" id="clock-box"><span class="sess" id="sess"></span><time id="clock"></time><span class="tz" id="tz"></span></div>
+    </header>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button type="button" role="tab" id="tab-check" aria-controls="view-check" aria-selected="true">Check</button>
+      <button type="button" role="tab" id="tab-market" aria-controls="view-market" aria-selected="false" tabindex="-1">Market</button>
+      <button type="button" role="tab" id="tab-journal" aria-controls="view-journal" aria-selected="false" tabindex="-1">Journal</button>
+      <button type="button" role="tab" id="tab-settings" aria-controls="view-settings" aria-selected="false" tabindex="-1">Settings</button>
+    </nav>
+  </div>
+
+  <main>
+    <section id="view-check" role="tabpanel" aria-labelledby="tab-check">
+      <div id="discipline-strip"></div>
+
+      <form id="plan-form" class="plan" novalidate autocomplete="off">
+        <div class="sym-row">
+          <label class="field sym">
+            <span class="lbl">Market</span>
+            <input id="f-symbol" name="symbol" list="symbol-list" placeholder="XAUUSD, EURUSD, USOIL…" spellcheck="false" autocapitalize="characters" autocomplete="off">
+          </label>
+          <button type="button" class="btn quiet" id="from-tab" hidden>From this tab</button>
+        </div>
+        <div class="quote" id="quote" aria-live="polite"></div>
+        <div class="tab-note" id="tab-note" hidden></div>
+
+        <div class="choices">
+          <div class="seg" role="radiogroup" aria-label="Buy or sell" data-name="side">
+            <button type="button" role="radio" data-value="long" aria-checked="true">Buy</button>
+            <button type="button" role="radio" data-value="short" aria-checked="false" tabindex="-1">Sell</button>
+          </div>
+          <div class="seg" role="radiogroup" aria-label="Holding period" data-name="horizon">
+            <button type="button" role="radio" data-value="intraday" aria-checked="true">Intraday</button>
+            <button type="button" role="radio" data-value="swing" aria-checked="false" tabindex="-1">Swing</button>
+          </div>
+        </div>
+
+        <div class="nums">
+          <label class="field"><span class="lbl">Entry</span><input name="entry" inputmode="decimal" spellcheck="false"></label>
+          <label class="field"><span class="lbl">Stop-loss</span><input name="stop" inputmode="decimal" spellcheck="false"></label>
+          <label class="field"><span class="lbl">Target</span><input name="target" inputmode="decimal" spellcheck="false"></label>
+        </div>
+
+        <div class="platform" id="platform-row" hidden>
+          <label class="field"><span class="lbl">Price on your platform now</span><input name="brokerPrice" inputmode="decimal" spellcheck="false"></label>
+          <p class="help" id="platform-help"></p>
+        </div>
+
+        <details class="more" id="more">
+          <summary>Lots, setup and nights held</summary>
+          <div class="nums">
+            <label class="field"><span class="lbl">Lots</span><input name="lots" inputmode="decimal" placeholder="Sized for you" spellcheck="false"></label>
+            <label class="field"><span class="lbl">Setup</span><input name="setup" list="setup-list" placeholder="e.g. pullback" spellcheck="false"></label>
+            <label class="field" id="nights-field"><span class="lbl">Nights held</span><input name="holdNights" inputmode="numeric" spellcheck="false"></label>
+          </div>
+        </details>
+
+        <div class="actions">
+          <button type="submit" class="btn primary" id="check-btn">Check trade</button>
+          <label class="tick"><input type="checkbox" id="auto-recheck"> Re-check every minute</label>
+        </div>
+      </form>
+
+      <p class="status" id="check-status" role="status"></p>
+      <div id="result"></div>
+    </section>
+
+    <section id="view-market" role="tabpanel" aria-labelledby="tab-market" hidden></section>
+    <section id="view-journal" role="tabpanel" aria-labelledby="tab-journal" hidden></section>
+    <section id="view-settings" role="tabpanel" aria-labelledby="tab-settings" hidden></section>
+  </main>
+
+  <div id="announce" class="sr-only" aria-live="polite"></div>
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <datalist id="symbol-list">
+    <option value="XAUUSD">Gold</option>
+    <option value="XAGUSD">Silver</option>
+    <option value="USOIL">US crude oil (WTI)</option>
+    <option value="EURUSD">Euro / US dollar</option>
+    <option value="GBPUSD">British pound / US dollar</option>
+    <option value="USDJPY">US dollar / Japanese yen</option>
+    <option value="GBPJPY">British pound / Japanese yen</option>
+  </datalist>
+  <datalist id="setup-list">
+    <option value="pullback"></option>
+    <option value="breakout"></option>
+    <option value="london breakout"></option>
+    <option value="range"></option>
+    <option value="reversal"></option>
+    <option value="news"></option>
+  </datalist>
+</body>
+</html>

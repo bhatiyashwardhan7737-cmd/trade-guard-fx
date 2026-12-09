@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.DS_Store
+
+# Backtest trade lists are large; the compressed copy (.json.gz) is kept.
+backtest/results/trades-*.json
+
+# Local settings for Claude Code and editors
+.claude/settings.local.json
+.vscode/
+.idea/
