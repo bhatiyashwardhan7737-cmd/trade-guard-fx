@@ -1,6 +1,6 @@
 {
   "name": "trade-guard-fx",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Pre-trade checklist and risk guard for forex, gold, silver and oil CFDs (XAUUSD, XAGUSD, USOIL, EURUSD, GBPUSD, USDJPY, GBPJPY): GO / CAUTION / WAIT / NO TRADE / STOP from your own rules and live data, lot sizing with spread, swap and margin, loss limits, a market brief and a trade journal. Never places orders.",
   "author": {
     "name": "Trade Guard FX contributors"

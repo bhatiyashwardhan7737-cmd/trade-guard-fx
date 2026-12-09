@@ -398,12 +398,23 @@ export function evaluateTrade({ plan: rawPlan, snapshot: snap, ctx = {}, config:
     if (plan.target != null) {
       rr = rewardRisk({ spec, side: plan.side, entry: plan.entry, stop: plan.stop, target: plan.target, lots: lotsForCosts, quoteToAcct: q2a, cfg, extraCost: costs.swapCost });
       rr.lotsBasis = plan.lots ? 'your size' : sizing && sizing.lots ? 'suggested size' : `${spec.minLot} lot`;
-      if (rr.rrNet < 1) add('Plan', 'block', `Reward:risk ${rr.rrNet.toFixed(2)} after costs is below 1`, 'You would risk more than you can make. Rework the target or the stop.');
-      else if (rr.rrNet < cfg.minRewardRisk) add('Plan', 'warn', `Reward:risk ${rr.rrNet.toFixed(2)} after costs is below your minimum ${cfg.minRewardRisk}`, `Break-even win rate is ${rr.breakevenWinRate.toFixed(0)}%.`);
+      // A hair of slack, so a target that meets a minimum exactly is not failed by rounding.
+      const under = (x, min) => x < min - 1e-9;
+      if (under(rr.rrNet, 1)) add('Plan', 'block', `Reward:risk ${rr.rrNet.toFixed(2)} after costs is below 1`, 'You would risk more than you can make. Rework the target or the stop.');
+      else if (under(rr.rrNet, cfg.minRewardRisk)) add('Plan', 'warn', `Reward:risk ${rr.rrNet.toFixed(2)} after costs is below your minimum ${cfg.minRewardRisk}`, `Break-even win rate is ${rr.breakevenWinRate.toFixed(0)}%.`);
       else add('Plan', 'pass', `Reward:risk ${rr.rrNet.toFixed(2)} after costs`, `You need to win more than ${rr.breakevenWinRate.toFixed(0)}% of trades like this to profit.`);
       if (isNum(rr.costShareOfReward) && rr.costShareOfReward > 25) add('Plan', 'warn', `Costs eat ${rr.costShareOfReward.toFixed(0)}% of the reward`, 'The target is small next to the spread and other costs. Aim for bigger moves or fewer trades.');
-      if (rr.rrNet < cfg.minRewardRisk) {
-        hints.push(`For R:R ${cfg.minRewardRisk}, the target must be about ${px(plan.entry + dir * stopDist * (cfg.minRewardRisk + 0.1))}, only if the chart has room for it.`);
+      // The nearest target that meets your minimum after costs, worked back from
+      // rrNet = (reward - costs) / (risk + costs). Not offered when the stop sits
+      // inside the spread: there the stop is the problem, not the target.
+      if (under(rr.rrNet, cfg.minRewardRisk) && !(spreadShare >= cfg.spreadBlockPctOfStop)) {
+        const m = cfg.minRewardRisk;
+        const perPoint = (rr.netRisk - rr.costs) / rr.risk; // account currency per unit of price, at this size
+        const rrAt = (d) => (d * perPoint - rr.costs) / rr.netRisk;
+        const tick = 10 ** -(spec.digits ?? 5);
+        let need = Math.ceil((m * rr.risk + ((m + 1) * rr.costs) / perPoint) / tick - 1e-6) * tick;
+        for (let i = 0; i < 3 && under(rrAt(need), m); i++) need += tick; // in case rounding left it a tick short
+        hints.push(`For R:R ${m} after costs, the target has to be ${dist(need)} or more from entry (${px(plan.entry + dir * need)}), and only where the chart has room for it.`);
       }
     }
     if (nights > 0) {
@@ -475,10 +486,12 @@ export function evaluateTrade({ plan: rawPlan, snapshot: snap, ctx = {}, config:
   // Releases at the same minute count as one event (an FOMC decision is four lines on the calendar).
   const ahead = groupEvents(evs.filter((e) => e.eff === 'high' && e.at - nowMs > before * 60000));
   if (ahead.length) {
-    const fmtE = (e) => `${e.title} (${e.currency}) ${at(e.at)}`;
+    const fmtE = (e) => `${e.currency} ${e.title} at ${at(e.at)}`;
     const more = (n) => (n > 0 ? `, and ${n} more` : '');
+    // A countdown rather than "later today": the trading day ends at 17:00 New York, after midnight in Asia.
+    const until = (t) => { const m = Math.max(0, Math.round((t - nowMs) / 60000)); const h = Math.floor(m / 60); return h ? `${h} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`; };
     if (intraday) {
-      add('Timing', 'warn', `High-impact news later today: ${ahead[0].title} at ${at(ahead[0].at)}`, ahead.length > 1 ? `Also ${ahead.slice(1, 4).map(fmtE).join('; ')}${more(ahead.length - 4)}. Be flat or protected before them.` : 'Expect a volatility spike then: be flat or protected before it.');
+      add('Timing', 'warn', `High-impact news in ${until(ahead[0].at)}: ${fmtE(ahead[0])}`, ahead.length > 1 ? `Also ${ahead.slice(1, 4).map(fmtE).join('; ')}${more(ahead.length - 4)}. Be flat or protected before them.` : 'Expect a volatility spike then: be flat or protected before it.');
     } else {
       add('Timing', 'warn', `${ahead.length} high-impact event${ahead.length === 1 ? '' : 's'} while you hold`, `${ahead.slice(0, 4).map(fmtE).join('; ')}${more(ahead.length - 4)}. Each can gap price through a stop.`);
     }

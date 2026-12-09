@@ -97,7 +97,7 @@ export function formatCheck(r, { color = false, verbose = false } = {}) {
     if (parts.length) lines.push(c.bold('BACKDROP') + `  ${parts.join(' | ')}`);
   }
   const up = groupEvents((r.events || []).filter((e) => e.impact === 'high' && e.at >= r.asOf.epochMs)).slice(0, 4);
-  if (up.length) lines.push(c.bold('NEWS    ') + `  ${up.map((e) => `${e.title} (${e.currency}) ${localStamp(e.at, r.asOf.tz, r.asOf.epochMs)}`).join(' | ')}`);
+  if (up.length) lines.push(c.bold('NEWS    ') + `  ${up.map((e) => `${e.currency} ${e.title}, ${localStamp(e.at, r.asOf.tz, r.asOf.epochMs)}`).join(' | ')}`);
   if (r.tags && r.tags.length) lines.push(c.bold('CHART   ') + `  ${r.tags.join(', ')}`);
   const m = r.discipline.metrics;
   lines.push(c.bold('YOU     ') + `  trades today ${m.tradesToday}/${m.maxTradesPerDay} | P&L today ${money(m.pnlToday)} (limit -${money(m.dailyLimit)}) | week ${money(m.pnlWeek)} | losing streak ${m.losingStreak} | open risk ${money(m.openRisk)}`);

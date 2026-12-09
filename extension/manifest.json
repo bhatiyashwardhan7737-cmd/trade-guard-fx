@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Trade Guard FX",
   "short_name": "Trade Guard FX",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Pre-trade checklist for gold, silver, oil and currency pairs: checks your plan against your own risk rules and live data. Never places orders.",
   "minimum_chrome_version": "116",
   "icons": {

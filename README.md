@@ -124,7 +124,7 @@ No account, API key or sign-in is needed, and nothing about you is sent anywhere
 ## Development
 
 ```bash
-npm test            # 64 unit tests, plus a check that the engine copies are in sync
+npm test            # the unit tests, plus a check that the engine copies are in sync
 npm run sync        # copy engine/ into the skill and the extension after editing it
 npm run dev         # preview the side panel at http://localhost:5179/panel.html (add ?now=2026-12-09T08:30 to simulate a New York time)
 npm run package     # build dist/trade-guard-fx-skill.zip and dist/trade-guard-fx-extension.zip

@@ -68,7 +68,7 @@ node <skill-dir>/scripts/tg.mjs config set instruments.XAUUSD.swapLong -52     #
    ```
    **CAUTION: smallest size.** Grade C setup (51/100): a buy against a strong daily downtrend and a rising dollar.
 
-   Plan: BUY 0.01 lot EURUSD @ 1.08700 | stop 1.08500 (20 pips) | target 1.09100 | risk $2.12 (1.06% of $200)
+   Plan: BUY 0.01 lot EURUSD @ 1.08700 | stop 1.08500 (20 pips) | target 1.09100 | risk 2.12 USD (1.06% of a 200 USD account)
    Reward:risk 1.83 after the spread; needs a 35%+ win rate on trades like this to break even
 
    Against: daily trend strongly down; dollar index in a strong uptrend; resistance at 1.08790 is 0.5R away; Fed decision Wed 23:00 your time
@@ -85,7 +85,7 @@ node <skill-dir>/scripts/tg.mjs config set instruments.XAUUSD.swapLong -52     #
 
 ## Small accounts
 
-The smallest position at most brokers is 0.01 lot, so a small balance rules out wide stops. With 1% risk on $200 ($2), a currency pair fits with a stop of about 19 pips or less, and gold only with a stop under about $1.90, which is inside normal noise. Gold, silver and oil are therefore NO TRADE on $200 at 1% risk, and 0.01 lot of gold ties up about $190 of margin at 20:1. The check says all of this.
+The smallest position at most brokers is 0.01 lot, so a small balance rules out wide stops. With 1% risk on a 200 USD account (2 USD a trade), a currency pair fits with a stop of about 19 pips or less, and gold only with a stop under about 1.90 USD, which is inside normal noise. Gold, silver and oil are therefore NO TRADE on 200 USD at 1% risk, and 0.01 lot of gold ties up about 190 USD of margin at 20:1. The check says all of this.
 
 Never suggest raising the risk percentage, or leverage, to make a trade fit. The honest options are: a tighter stop only where the chart has a real level, a currency pair instead of a metal, a cent or micro account if their broker offers one, or a demo account until the balance is larger. The backtest's table of what fits at each account size is in `references/backtest-results.md`.
 

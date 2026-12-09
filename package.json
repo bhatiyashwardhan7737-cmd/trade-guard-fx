@@ -1,6 +1,6 @@
 {
   "name": "trade-guard-fx",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Pre-trade checklist and risk guard for forex, gold, silver and oil (MetaTrader-style CFD accounts): a Claude skill, a CLI and a Chrome side panel. Never places orders.",
   "type": "module",
   "license": "MIT",

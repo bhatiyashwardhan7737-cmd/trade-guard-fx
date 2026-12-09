@@ -37,7 +37,7 @@ test('timing: rollover and weekend are WAIT for a day trade, not for a swing tra
   assert.notEqual(evalNoData({ ...eurLong, horizon: 'swing', stop: 1.0800, target: 1.1050 }, { nowMs: sat }).verdict, 'WAIT');
 });
 
-test('high-impact news in the next 30 minutes is WAIT; later today is a warning', () => {
+test('high-impact news in the next 30 minutes is WAIT; later in the day it is a warning with a countdown', () => {
   const soon = { extraEvents: [{ time: iso(NOW + 20 * 60000), title: 'Test CPI', currency: 'USD', impact: 'high' }] };
   const r = evalNoData(eurLong, { config: { ...cfg, ...soon } });
   assert.equal(r.verdict, 'WAIT');
@@ -45,10 +45,26 @@ test('high-impact news in the next 30 minutes is WAIT; later today is a warning'
   const later = { extraEvents: [{ time: iso(NOW + 4 * 3600e3), title: 'Test CPI', currency: 'USD', impact: 'high' }] };
   const r2 = evalNoData(eurLong, { config: { ...cfg, ...later } });
   assert.notEqual(r2.verdict, 'WAIT');
-  assert.ok(r2.checks.some((c) => c.status === 'warn' && /later today/.test(c.title)));
+  assert.ok(r2.checks.some((c) => c.status === 'warn' && /^High-impact news in 4 h: USD Test CPI at /.test(c.title)), r2.checks.map((c) => c.title).join(' | '));
   // Dollar news matters for gold too, but it does not block a yen cross's euro neighbour.
   const jpyNews = { extraEvents: [{ time: iso(NOW + 20 * 60000), title: 'BOJ', currency: 'JPY', impact: 'high' }] };
   assert.notEqual(evalNoData(eurLong, { config: { ...cfg, ...jpyNews } }).verdict, 'WAIT');
+});
+
+test('the suggested target is the nearest one that meets your minimum R:R after costs', () => {
+  // 25 pips at risk for 30 to gain: 1.2 before costs, under the 1.5 minimum.
+  const r = evalNoData({ ...eurLong, target: 1.0900 });
+  const hint = r.hints.find((h) => h.startsWith('For R:R 1.5 after costs'));
+  assert.ok(hint, r.hints.join(' | '));
+  const target = Number(hint.match(/\(([\d.]+)\)/)[1]);
+  const short = (t) => evalNoData({ ...eurLong, target: t }).checks.some((c) => /below your minimum/.test(c.title));
+  assert.equal(target, 1.09105); // 1.5 x 25 pips + 2.5 x the 1.2-pip spread = 40.5 pips
+  assert.ok(!short(target), `${target} should meet the minimum`);
+  assert.ok(short(1.09104), 'one tick closer should not');
+  // With the stop inside the spread, the stop is what needs changing: no target is suggested.
+  const tight = evalNoData({ ...eurLong, stop: 1.08695, target: 1.0873 });
+  assert.equal(tight.verdict, 'NO_TRADE');
+  assert.ok(!tight.hints.some((h) => h.startsWith('For R:R')), tight.hints.join(' | '));
 });
 
 test('$200 account: gold at 0.01 lot with a $10 stop is NO TRADE, with the stop that would fit', () => {

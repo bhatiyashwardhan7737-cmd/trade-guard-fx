@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1 (9 December 2026)
+
+- **Claude skill:** amounts in `SKILL.md` are written as "2.12 USD". Claude Code replaces `$1`, `$2` and so on in a skill with the words passed to it, so "$2.12" reached Claude as "with.12" whenever the skill was run with words after its name. A new test keeps dollar-digit pairs out of `SKILL.md` and checks its name and description.
+- **Checks:** the target suggested for reaching your minimum reward:risk now counts the spread, commission and swap, as the check itself does, so a plan that follows it passes. It is no longer offered when the stop sits inside the spread, where the stop is what needs changing.
+- **Wording:** upcoming high-impact news on a day trade says how long until it ("in 7 h 18 min") instead of "later today", which read wrongly when the event falls after midnight where you are. News lists put the currency first ("USD FOMC Statement (+2 more)") instead of two pairs of brackets.
+
 ## 1.0.0 (9 December 2026)
 
 First release.

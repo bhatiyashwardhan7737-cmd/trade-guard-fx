@@ -22,6 +22,8 @@ npm run package   # build the release zips in dist/
 
 Edit the engine only in `engine/`. The copies in `skills/trade-guard-fx/scripts/engine/` and `extension/engine/` are generated, and `npm test` fails if they are stale.
 
+In `skills/trade-guard-fx/SKILL.md`, write amounts as "2.12 USD", never a dollar sign followed by a digit: Claude Code replaces `$0`, `$1`, `$2`... in a skill with the words passed to it. `npm test` checks this.
+
 The side panel has no build step: it is plain ES modules. Keep it working at 360-420 px wide, in light and dark themes, with the keyboard, and with reduced motion. The dev server forwards only the two data paths the panel needs; keep it that way.
 
 ## Facts that change
