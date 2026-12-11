@@ -78,14 +78,15 @@ export function dealerPrice(spec, price) {
   return `<span class="dp"><span class="sr-only">${esc(text)}</span><span class="dp-big" aria-hidden="true">${esc(text.slice(0, j))}</span><span class="dp-pips" aria-hidden="true">${esc(text.slice(j, cut))}</span>${pipette ? `<span class="dp-pt" aria-hidden="true">${esc(pipette)}</span>` : ''}</span>`;
 }
 
-/** What one "move" means for an instrument: a pip for currencies, $1 for gold, 10 cents otherwise. */
+/** What one "move" means for an instrument: a pip for currencies, a point for an index, $1 for gold, 10 cents otherwise. */
 export function moveUnit(spec) {
   if (spec.kind === 'fx') return { size: spec.pip, label: 'pip' };
+  if (spec.kind === 'index') return { size: 1, label: 'point' };
   if (spec.code === 'XAUUSD') return { size: 1, label: '$1 move' };
   return { size: 0.1, label: '10-cent move' };
 }
 
-/** A signed price distance in pips (currencies) or dollars, for compact columns. */
+/** A signed price distance in pips (currencies), points (an index) or dollars, for compact columns. */
 export function distance(spec, d) {
   if (!isNum(d)) return '';
   const sign = d > 0 ? '+' : d < 0 ? MINUS : '';
@@ -94,6 +95,7 @@ export function distance(spec, d) {
     const p = a / spec.pip;
     return `${sign}${p >= 100 ? Math.round(p) : p.toFixed(1)}`;
   }
+  if (spec.kind === 'index') return `${sign}${a >= 10 ? Math.round(a).toLocaleString('en-US') : a.toFixed(1)}`;
   return `${sign}${a.toFixed(a >= 100 ? 0 : 2)}`;
 }
 

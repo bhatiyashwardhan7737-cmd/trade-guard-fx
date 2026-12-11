@@ -14,9 +14,11 @@ const GROUPS = [
   ['warn', 'Watch out'],
 ];
 const COUNT_WORDS = { stop: ['limit hit', 'limits hit'], block: ['rule broken', 'rules broken'], wait: ['wait', 'waits'], warn: ['warning', 'warnings'], pass: ['passed', 'passed'] };
-const FIELDS = ['symbol', 'entry', 'stop', 'target', 'brokerPrice', 'lots', 'setup', 'holdNights'];
-const SEGS = ['side', 'horizon'];
-const FIELD_NAMES = { entry: 'Entry', stop: 'Stop-loss', target: 'Target', brokerPrice: 'Price on your platform', lots: 'Lots', holdNights: 'Nights held' };
+const FIELDS = ['symbol', 'entry', 'level', 'stop', 'target', 'brokerPrice', 'lots', 'setup', 'holdNights'];
+const SEGS = ['side', 'horizon', 'mode'];
+const PRICES = ['entry', 'level', 'stop', 'target', 'lots', 'brokerPrice']; // cleared when the market changes
+const LOG_GRACE_MS = 15 * 60000; // a trade logged this long after its check expired still counts as checked
+const FIELD_NAMES = { entry: 'Entry', level: 'Level swept', stop: 'Stop-loss', target: 'Target', brokerPrice: 'Price on your platform', lots: 'Lots', holdNights: 'Nights held' };
 const DATA_NAMES = { 'DX-Y.NYB': 'dollar index', '^VIX': 'VIX', '^TNX': 'US 10-year yield', 'JPY=X': 'USDJPY' };
 const INTERVALS = { '5m': '5-minute', '1h': 'hourly', '1d': 'daily' };
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -46,12 +48,17 @@ export function initCheck(app) {
   const platformRow = document.getElementById('platform-row');
   const platformHelp = document.getElementById('platform-help');
   const nightsField = document.getElementById('nights-field');
+  const entryField = document.getElementById('entry-field');
+  const levelField = document.getElementById('level-field');
+  const setupField = document.getElementById('setup-field');
+  const sweepHelp = document.getElementById('sweep-help');
   const symInput = form.elements.symbol;
 
   let current = null; // latest evaluateTrade() result
   let checkedPlan = null; // the plan behind it (what the minute re-check uses)
   let checkedAt = 0;
   let timer = null;
+  let expiryTimer = null;
   let busy = false;
   let quoteSeq = 0;
   let lastQuote = null;
@@ -78,12 +85,20 @@ export function initCheck(app) {
     }
   }
 
+  const sweepMode = () => segValue('mode') === 'sweep';
+
   function syncForm() {
     const spec = specOf(symInput.value.trim());
     const proxy = !!(spec && spec.proxy);
+    const sweep = sweepMode();
+    entryField.hidden = sweep;
+    levelField.hidden = !sweep;
+    setupField.hidden = sweep; // the setup is the sweep
+    sweepHelp.hidden = !sweep;
+    form.elements.stop.placeholder = sweep ? 'Set for you' : '';
     platformRow.hidden = !proxy;
     if (proxy) {
-      platformHelp.textContent = `${spec.code} data comes from ${spec.proxy}, which trades at a slightly different price from your broker's. Type the price your platform shows now and every level and distance check uses your prices.`;
+      platformHelp.textContent = `${spec.code} data comes from ${spec.proxy}, which trades at a slightly different price from your broker's. Type the price your platform shows now and every level and distance check uses your prices.${sweep ? ' A sweep cannot be confirmed without it.' : ''}`;
     }
     nightsField.hidden = segValue('horizon') !== 'swing';
     form.elements.holdNights.placeholder = `${app.cfg().swingHoldNights}, your default`;
@@ -94,8 +109,10 @@ export function initCheck(app) {
     const f = form.elements;
     const spec = specOf(f.symbol.value.trim());
     const plan = { symbol: String(f.symbol.value || '').trim().toUpperCase(), side: segValue('side'), horizon: segValue('horizon') };
+    const sweep = sweepMode();
     const bad = [];
-    for (const k of ['entry', 'stop', 'target', 'lots', 'brokerPrice', 'holdNights']) {
+    for (const k of ['entry', 'level', 'stop', 'target', 'lots', 'brokerPrice', 'holdNights']) {
+      if (k === (sweep ? 'entry' : 'level')) continue;
       if (k === 'brokerPrice' && !(spec && spec.proxy)) continue;
       if (k === 'holdNights' && plan.horizon !== 'swing') continue;
       const v = cleanNum(f[k].value);
@@ -105,7 +122,7 @@ export function initCheck(app) {
       if (ok) plan[k] = n;
       else bad.push(k);
     }
-    const setup = String(f.setup.value || '').trim();
+    const setup = sweep ? 'sweep' : String(f.setup.value || '').trim();
     if (setup) plan.setup = setup;
     return { plan, bad };
   }
@@ -192,7 +209,7 @@ export function initCheck(app) {
     if (!raw) { quoteEl.innerHTML = ''; return; }
     const spec = specOf(raw);
     if (!spec) {
-      quoteEl.textContent = `"${raw}" is not a market Trade Guard FX knows. Try XAUUSD, XAGUSD, USOIL, EURUSD, GBPUSD, USDJPY, GBPJPY or another pair such as AUDUSD.`;
+      quoteEl.textContent = `"${raw}" is not a market Trade Guard FX knows. Try XAUUSD, XAGUSD, USOIL, US30, EURUSD, GBPUSD, USDJPY, GBPJPY or another pair such as AUDUSD.`;
       return;
     }
     quoteEl.textContent = `Loading ${spec.code}…`;
@@ -210,7 +227,7 @@ export function initCheck(app) {
       const ch = prev ? ((price - prev) / prev) * 100 : NaN;
       lastQuote = { price, code: spec.code, digits: spec.digits };
       const at = d.meta.time ? ` at ${E.zoned(d.meta.time * 1000, app.tz()).time}` : '';
-      const name = spec.proxy ? `${spec.name} futures` : spec.name;
+      const name = spec.proxy ? `${spec.name} ${spec.feed}` : spec.name;
       quoteEl.innerHTML = `<span class="q-name">${esc(name)}</span> ${dealerPrice(spec, price)} <span class="num">${pct(ch)}</span><span class="q-at">${esc(at)}</span>`
         + (spec.proxy ? '' : ' <button type="button" class="btn link" data-act="use-price">Use as entry</button>');
     } catch (e) {
@@ -221,6 +238,8 @@ export function initCheck(app) {
 
   quoteEl.addEventListener('click', (e) => {
     if (!e.target.closest('[data-act="use-price"]') || !lastQuote) return;
+    if (sweepMode()) setSeg('mode', 'price');
+    syncForm();
     form.elements.entry.value = lastQuote.price.toFixed(lastQuote.digits);
     form.elements.entry.focus();
     savePlan();
@@ -256,7 +275,7 @@ export function initCheck(app) {
   function applyDetected(d) {
     const changed = symInput.value.trim().toUpperCase() !== d.input;
     symInput.value = d.input;
-    if (changed) for (const k of ['entry', 'stop', 'target', 'lots', 'brokerPrice']) form.elements[k].value = '';
+    if (changed) for (const k of PRICES) form.elements[k].value = '';
     const spec = specOf(d.input);
     let note = '';
     if (d.price && spec && spec.proxy && !form.elements.brokerPrice.value) {
@@ -268,7 +287,7 @@ export function initCheck(app) {
     loadQuote();
     tabNote.hidden = !note;
     tabNote.textContent = note;
-    form.elements.entry.focus();
+    form.elements[sweepMode() ? 'level' : 'entry'].focus();
   }
 
   fromTabBtn.hidden = !P.inExtension;
@@ -317,6 +336,11 @@ export function initCheck(app) {
       if (bad.length) {
         say(`${FIELD_NAMES[bad[0]]}: type a number, such as 1.0870 or 3790.50.`, 'error');
         markInvalid(bad[0]);
+        return;
+      }
+      if (sweepMode() && !(plan.level > 0)) {
+        say('Level swept: type the high or low that price has to run through.', 'error');
+        markInvalid('level');
         return;
       }
       raw = plan;
@@ -370,11 +394,30 @@ export function initCheck(app) {
     }, 60000);
   }
 
+  // A verdict is only good for a while: 30 minutes, the next news blackout or the end of the
+  // session. Past that it is struck out until the check runs again.
+  const expired = (r) => app.now() >= r.expires.at;
+
+  function watchExpiry() {
+    clearTimeout(expiryTimer);
+    const r = current;
+    if (!r) return;
+    const band = result.querySelector('.verdict');
+    const until = result.querySelector('.verdict-until');
+    if (!expired(r)) { expiryTimer = setTimeout(watchExpiry, Math.min(r.expires.at - app.now() + 250, 2 ** 31 - 1)); return; }
+    if (!band || band.classList.contains('expired')) return;
+    band.classList.add('expired');
+    if (until) until.textContent = `Expired at ${r.expires.local}. Run the check again.`;
+    P.setBadge(null);
+    app.setLamp(null);
+    app.announce(`The ${r.verdictLabel} verdict has expired. Run the check again.`);
+  }
+
   // ---- Rendering -------------------------------------------------------------
 
   function render({ changed = false } = {}) {
     const r = current;
-    if (!r) { result.innerHTML = emptyHtml(); return; }
+    if (!r) { clearTimeout(expiryTimer); result.innerHTML = emptyHtml(); return; }
     const cfg = app.cfg();
     result.innerHTML = [
       verdictHtml(r, cfg),
@@ -391,6 +434,7 @@ export function initCheck(app) {
       fineHtml(r),
     ].join('');
     if (changed) result.querySelector('.verdict').classList.add('changed');
+    watchExpiry();
   }
 
   function emptyHtml() {
@@ -400,9 +444,9 @@ export function initCheck(app) {
       <p class="lede">Enter a market, your entry, stop-loss and target, then check the trade.</p>
       <dl class="verdict-key">
         <div><dt><span class="chip v-GO">GO</span></dt><dd>Every check passed and the setup scores at or above your bar.</dd></div>
-        <div><dt><span class="chip v-CAUTION">CAUTION</span></dt><dd>Allowed at half size: a weaker setup or several warnings.</dd></div>
-        <div><dt><span class="chip v-WAIT">WAIT</span></dt><dd>Not yet: rollover, news, a cooldown, the weekend, or price away from your entry.</dd></div>
-        <div><dt><span class="chip v-NO_TRADE">NO TRADE</span></dt><dd>Breaks one of your rules, or the setup scores too low.</dd></div>
+        <div><dt><span class="chip v-CAUTION">CAUTION</span></dt><dd>Allowed at half size: against the daily trend, a level in the way, a weaker setup or several warnings.</dd></div>
+        <div><dt><span class="chip v-WAIT">WAIT</span></dt><dd>Not yet: news, a sweep that is not confirmed, price stretched or away from your entry, rollover, a cooldown, the weekend.</dd></div>
+        <div><dt><span class="chip v-NO_TRADE">NO TRADE</span></dt><dd>Breaks one of your rules, goes against both the daily trend and the dollar, or scores too low.</dd></div>
         <div><dt><span class="chip v-STOP">STOP</span></dt><dd>Your loss or trade limits are hit. No new trades.</dd></div>
       </dl>
       <p class="fine">Verdicts apply the rules in Settings to live market data. Trade Guard FX never places orders: you decide, and you place the order on your platform. Not investment advice.</p>
@@ -412,18 +456,27 @@ export function initCheck(app) {
   function verdictHtml(r, cfg) {
     const p = r.plan;
     const nights = p.horizon === 'swing' ? (p.holdNights ?? cfg.swingHoldNights) : 0;
-    const what = `${p.side === 'long' ? 'Buy' : 'Sell'} ${r.symbol.code}, ${p.horizon === 'swing' ? `swing, ${plural(nights, 'night')}` : 'intraday'}`;
+    const after = p.setup === 'sweep' && isNum(p.level) ? ` after a sweep of ${E.fmtPrice(r.spec, p.level)}` : '';
+    const what = `${p.side === 'long' ? 'Buy' : 'Sell'} ${r.symbol.code}${after}, ${p.horizon === 'swing' ? `swing, ${plural(nights, 'night')}` : 'intraday'}`;
     let px = '';
     if (isNum(r.price)) {
       if (!r.symbol.proxy) px = `${dealerPrice(r.spec, r.price)} ${pct(r.dayChangePct)}`;
       else if (isNum(r.brokerPrice)) px = `${dealerPrice(r.spec, r.brokerPrice)} ${pct(r.dayChangePct)}`;
-      else px = `futures ${dealerPrice(r.spec, r.price)}`;
+      else px = `${r.spec.feed} ${dealerPrice(r.spec, r.price)}`;
     }
     return `<div class="verdict v-${r.verdict}">
       <div class="verdict-what"><span>${esc(what)}</span><span class="num">${px}</span></div>
       <div class="verdict-word">${esc(r.verdictLabel)}</div>
       <div class="verdict-sub">${esc(r.verdictTitle)}</div>
+      <div class="verdict-until">Valid until ${esc(r.expires.local)} (${esc(r.expires.why)}). After that, run the check again.</div>
+      <div class="verdict-record">${recordHtml(r.trackRecord)}</div>
     </div>`;
+  }
+
+  /** The check's own results on prices set aside for the test. The number people ask for comes first. */
+  function recordHtml(t) {
+    const [head, ...rest] = tidy(t.text).split(/(?<=\d%) /);
+    return `<b>${esc(head)}</b> ${esc(rest.join(' '))}`;
   }
 
   function keysHtml(r, cfg) {
@@ -431,7 +484,8 @@ export function initCheck(app) {
     const ccy = r.account.currency;
     let size = '–';
     let sizeNote = '';
-    if (!s) sizeNote = r.plan.stop == null ? 'needs a stop-loss' : 'fix the plan first';
+    const pending = !!(r.sweep && r.sweep.pending);
+    if (!s) sizeNote = pending ? 'once the sweep confirms' : r.plan.stop == null ? 'needs a stop-loss' : 'fix the plan first';
     else if (s.error) sizeNote = cfg.balance ? s.error : 'set your balance';
     else {
       const q = s.suggestedLots;
@@ -453,7 +507,7 @@ export function initCheck(app) {
     }
 
     let rr = '–';
-    let rrNote = r.plan.target == null ? 'no target set' : '';
+    let rrNote = r.plan.target == null ? 'no target set' : pending ? 'once the sweep confirms' : '';
     if (r.rr && isNum(r.rr.rrNet)) {
       rr = num(r.rr.rrNet, 2);
       rrNote = `after costs, ${num(r.rr.rr, 2)} before`;
@@ -503,7 +557,7 @@ export function initCheck(app) {
 
   function ladderHtml(r) {
     if (r.levels && r.levels.terms === 'futures') {
-      return `<section class="block"><h3>Your plan among the levels</h3><p class="muted">Type the price on your platform above the Check button to see your entry, stop and target among the chart's levels. Without it the levels are futures prices, which sit a little away from yours.</p></section>`;
+      return `<section class="block"><h3>Your plan among the levels</h3><p class="muted">Type the price on your platform above the Check button to see your entry, stop and target among the chart's levels. Without it the levels are ${esc(r.spec.feed)} prices, which sit a little away from yours.</p></section>`;
     }
     const rows = ladderRows(r);
     if (rows.length < 2) return '';
@@ -523,7 +577,7 @@ export function initCheck(app) {
       const label = x.labels.join(', ');
       return `<li class="${cls}"><span class="lv-price">${num(x.price, spec.digits, { min: spec.digits })}</span><span class="lv-rail"><span class="lv-dot"></span></span><span class="lv-label" title="${esc(label)}">${esc(label)}</span><span class="lv-r">${x.r != null ? signedR(x.r) : ''}</span><span class="lv-dist">${x.kind === 'now' ? '' : distance(spec, x.fromNow)}</span></li>`;
     }).join('');
-    const unit = spec.kind === 'fx' ? 'pips' : 'dollars';
+    const unit = { fx: 'pips', index: 'points' }[spec.kind] || 'dollars';
     return `<section class="block"><h3>Your plan among the levels <span class="aside">R from entry, ${unit} from now</span></h3><ol class="ladder">${items}</ol></section>`;
   }
 
@@ -650,6 +704,8 @@ export function initCheck(app) {
     if (!(fill > 0) || !(size > 0)) { app.toast('Enter the price you got and the lots.'); return; }
     const p = current.plan;
     const acct = current.account.currency;
+    // A check that ran out well before the trade says nothing about it: log it as not checked.
+    const stale = app.now() > current.expires.at + LOG_GRACE_MS;
     const t = {
       id: newTradeId(),
       symbol: p.symbol,
@@ -661,15 +717,20 @@ export function initCheck(app) {
       entry: fill,
       stop: p.stop ?? null,
       target: p.target ?? null,
-      verdictAtEntry: current.verdict,
-      scoreAtEntry: current.score,
+      verdictAtEntry: stale ? null : current.verdict,
+      scoreAtEntry: stale ? null : current.score,
+      scoreParts: stale ? null : Object.fromEntries(current.components.map((c) => [c.key, c.pts])),
+      checkedAt: stale ? null : new Date(current.asOf.epochMs).toISOString(),
       notes: null,
     };
+    const followed = E.followedSkill(t);
+    if (followed != null) t.followedVerdict = followed;
     // The exchange rate at entry, for P&L in your account currency (as the CLI stores it).
     const q2a = current.account.quoteToAcct;
     if (isNum(q2a) && current.spec.quote !== acct && !(current.spec.base === 'USD' && acct === 'USD')) t.quoteToAcct = q2a;
     await app.saveJournal([...app.state.journal, t]);
-    app.toast(`Logged: ${t.side === 'long' ? 'bought' : 'sold'} ${lots(size)} lots of ${t.symbol} at ${fill}. Close it in Journal when you exit.`);
+    const how = stale ? ' That check had expired, so it counts as not checked.' : followed === false ? ' Recorded as taken against the verdict.' : '';
+    app.toast(`Logged: ${t.side === 'long' ? 'bought' : 'sold'} ${lots(size)} lots of ${t.symbol} at ${fill}.${how} Close it in Journal when you exit.`);
     f.hidden = true;
     const btn = result.querySelector('[data-act="log-open"]');
     if (btn) { btn.hidden = false; btn.textContent = 'Log it again'; }
@@ -731,8 +792,9 @@ export function initCheck(app) {
       symInput.value = symbol;
       setSeg('side', side);
       setSeg('horizon', horizon);
+      setSeg('mode', 'price');
       if (changed) {
-        for (const k of ['entry', 'stop', 'target', 'lots', 'brokerPrice']) form.elements[k].value = '';
+        for (const k of PRICES) form.elements[k].value = '';
         // The verdict on screen was for the old plan: clear it rather than re-check it.
         current = null;
         checkedPlan = null;

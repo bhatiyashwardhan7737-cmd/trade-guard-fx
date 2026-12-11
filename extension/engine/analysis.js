@@ -297,7 +297,10 @@ export function vixPicture(vixDaily, liveLevel) {
 export function sessionQuality(spec, phase) {
   const jpy = spec.base === 'JPY' || spec.quote === 'JPY';
   const oil = spec.code === 'USOIL';
-  const table = oil
+  // Indices follow the New York stock market (09:30-16:00).
+  const table = spec.kind === 'index'
+    ? { overlap: 10, newyork: 9, london: 5, late: 4, asia: 2, rollover: 0, closed: 0 }
+    : oil
     ? { overlap: 10, newyork: 10, london: 6, late: 4, asia: 2, rollover: 0, closed: 0 }
     : { overlap: 10, london: 8, newyork: 7, late: 3, asia: jpy ? 7 : 3, rollover: 0, closed: 0 };
   return table[phase] ?? 5;

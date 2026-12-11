@@ -3,7 +3,7 @@
 // No browser and no network. (extension/lib/platform.js is browser-only.)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dealerPrice, cleanNum, money, moneySigned, pct, tidy, ordinal, distance } from '../extension/lib/format.js';
+import { dealerPrice, cleanNum, money, moneySigned, pct, tidy, ordinal, distance, moveUnit } from '../extension/lib/format.js';
 import { detectFromTab } from '../extension/lib/symbols.js';
 import { ladderRows } from '../extension/lib/ladder.js';
 import { sessionStrip } from '../extension/lib/sessions.js';
@@ -14,6 +14,7 @@ const SPECS = {
   XAUUSD: { kind: 'metal', digits: 2, pip: 0.1 },
   XAGUSD: { kind: 'metal', digits: 3, pip: 0.01 },
   USOIL: { kind: 'energy', digits: 2, pip: 0.01 },
+  US30: { kind: 'index', digits: 2, pip: 1 },
 };
 
 // The visible parts of a dealer price: big figure | pips | pipette.
@@ -50,6 +51,14 @@ test('money and percentages: currency signs, yen without decimals, a true minus'
     ['1st', '2nd', '3rd', '11th', '12th', '13th', '21st', '22nd', '63rd', '92nd', '111th']);
 });
 
+test('US30 is counted in index points, never in pips or dollars', () => {
+  assert.deepEqual(moveUnit(SPECS.US30), { size: 1, label: 'point' });
+  assert.equal(distance(SPECS.US30, 142.4), '+142');
+  assert.equal(distance(SPECS.US30, -1250), '−1,250');
+  assert.equal(distance(SPECS.US30, -2.5), '−2.5', 'a spread keeps its decimal');
+  assert.deepEqual(moveUnit({ ...SPECS.XAUUSD, code: 'XAUUSD' }), { size: 1, label: '$1 move' });
+});
+
 test('ladder distances: signed pips for currencies, signed dollars for metals and oil', () => {
   assert.equal(distance(SPECS.EURUSD, 0.002), '+20.0');
   assert.equal(distance(SPECS.EURUSD, 0.0123), '+123', 'whole pips from 100');
@@ -66,6 +75,9 @@ test('the market on the open tab is found on common chart and quote sites', () =
   assert.equal(d('https://www.tradingview.com/symbols/FX-EURUSD/').symbol, 'EURUSD');
   assert.equal(d('https://www.investing.com/currencies/gbp-jpy').symbol, 'GBPJPY');
   assert.equal(d('https://www.investing.com/commodities/crude-oil').symbol, 'USOIL');
+  assert.equal(d('https://www.investing.com/indices/us-30').symbol, 'US30');
+  assert.equal(d('https://www.investing.com/indices/us-spx-500'), null, 'an index it does not cover');
+  assert.equal(d('https://www.tradingview.com/chart/abc/?symbol=TVC%3ADJI').symbol, 'US30');
   assert.equal(d('https://finance.yahoo.com/quote/GC=F/').symbol, 'XAUUSD');
   assert.equal(d('https://www.google.com/finance/quote/EUR-USD').symbol, 'EURUSD');
   assert.equal(d('https://www.fxstreet.com/rates-charts/usdjpy').symbol, 'USDJPY');

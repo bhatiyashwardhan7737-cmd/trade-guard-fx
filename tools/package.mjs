@@ -47,8 +47,8 @@ function files(dir) {
   return out;
 }
 
-// 2026-12-09 00:00:00 in MS-DOS format.
-const DOS_DATE = ((2026 - 1980) << 9) | (12 << 5) | 9;
+// 2026-12-11 00:00:00 in MS-DOS format.
+const DOS_DATE = ((2026 - 1980) << 9) | (12 << 5) | 11;
 const DOS_TIME = 0;
 
 function zip(entries) {

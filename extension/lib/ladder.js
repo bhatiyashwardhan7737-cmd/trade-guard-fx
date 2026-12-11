@@ -1,8 +1,8 @@
 // The price ladder: your entry, stop and target placed among the levels the
 // chart already has (pivots, the previous day, swing points, today's range and
 // the Asian range). Rows are ordered by price, not drawn to scale: order is
-// what matters. Everything is in your platform's prices; for gold, silver and
-// oil that needs the platform price (without it the levels are futures prices
+// what matters. Everything is in your platform's prices; for gold, silver, oil
+// and US30 that needs the platform price (without it the levels are futures prices
 // and the ladder is not drawn).
 
 import { isNum } from './format.js';
@@ -22,7 +22,8 @@ export function ladderRows(r, { maxRows = 12 } = {}) {
   const add = (price, label, kind = 'level') => { if (isNum(price) && price > 0) rows.push({ price, labels: [label], kind }); };
 
   add(p.target, 'Your target', 'target');
-  add(p.entry, 'Your entry', 'entry');
+  // A sweep that is not confirmed has no entry yet: the plan still sits at the level.
+  add(p.entry, r.sweep && r.sweep.pending ? 'Level to sweep' : 'Your entry', 'entry');
   add(p.stop, 'Your stop', 'stop');
   add(now, 'Now', 'now');
   add(pv.R2, 'R2'); add(pv.R1, 'R1'); add(pv.P, 'Pivot'); add(pv.S1, 'S1'); add(pv.S2, 'S2');

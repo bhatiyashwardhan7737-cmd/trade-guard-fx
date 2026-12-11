@@ -1,7 +1,7 @@
 {
   "name": "trade-guard-fx",
-  "version": "1.0.1",
-  "description": "Pre-trade checklist and risk guard for forex, gold, silver and oil (MetaTrader-style CFD accounts): a Claude skill, a CLI and a Chrome side panel. Never places orders.",
+  "version": "1.1.0",
+  "description": "Pre-trade checklist and risk guard for forex, gold, silver, oil and US30 (MetaTrader-style CFD accounts): a Claude skill, a CLI and a Chrome side panel. Never places orders.",
   "type": "module",
   "license": "MIT",
   "private": true,
@@ -13,6 +13,7 @@
     "sync": "node tools/sync-engine.mjs",
     "tg": "node skills/trade-guard-fx/scripts/tg.mjs",
     "backtest": "node skills/trade-guard-fx/scripts/tg.mjs backtest",
+    "replay": "node skills/trade-guard-fx/scripts/tg.mjs replay",
     "check": "node skills/trade-guard-fx/scripts/tg.mjs check",
     "market": "node skills/trade-guard-fx/scripts/tg.mjs market",
     "selftest": "node skills/trade-guard-fx/scripts/tg.mjs selftest",

@@ -2,7 +2,7 @@
 // your time, the dollar, yields and VIX, each market's trend and range, the
 // week's news and rate decisions, and a scan of your watchlist.
 
-import { esc, num, pct, tidy, day, isNum, ordinal, dealerPrice, MINUS } from '../lib/format.js';
+import { esc, num, pct, tidy, day, isNum, ordinal, dealerPrice, cap, MINUS } from '../lib/format.js';
 import { sessionStrip } from '../lib/sessions.js';
 
 const DATA_NAMES = { 'DX-Y.NYB': 'the dollar index', '^TNX': 'the US 10-year yield', '^VIX': 'the VIX', 'JPY=X': 'USDJPY' };
@@ -193,7 +193,7 @@ export function initMarket(app) {
     const toggle = hidden > 0 || allNews ? `<button type="button" class="btn link" data-act="news-all">${allNews ? 'Show high impact and the next 36 hours' : `Show all ${all.length} releases this week`}</button>` : '';
     return `<section class="block"><h3>News this week <span class="aside">your time</span></h3>
       <table class="events">${body}</table>${toggle}
-      <p class="fine">Red marks high impact. Your checklist waits ${app.cfg().newsBlackoutBeforeMin} minutes before and ${app.cfg().newsBlackoutAfterMin} after each high-impact release.</p></section>`;
+      <p class="fine">Red marks high impact. No new trades from ${app.cfg().newsBlackoutBeforeMin} minutes before a high-impact release until one full 1-hour candle has closed after it. Close open trades and cancel pending orders before the release: a stop can fill at a much worse price.</p></section>`;
   }
 
   function decisionsHtml() {
@@ -216,20 +216,25 @@ export function initMarket(app) {
     const seg = ['intraday', 'swing'].map((h) => `<button type="button" role="radio" data-value="${h}" aria-checked="${h === horizon}" tabindex="${h === horizon ? 0 : -1}">${h === 'intraday' ? 'Intraday' : 'Swing'}</button>`).join('');
     let table = '';
     if (scanRows) {
-      const cls = (x) => (!isNum(x) ? '' : x >= cfg.goScore ? 'hi' : x < cfg.minScoreToTrade ? 'lo' : '');
+      const cls = (x, limit) => (!isNum(x) ? '' : limit && limit.verdict === 'NO_TRADE' ? 'lo no' : x < cfg.minScoreToTrade ? 'lo' : x >= cfg.goScore && !limit ? 'hi' : '');
+      const LIMITS = { NO_TRADE: 'no trade', WAIT: 'wait', CAUTION: 'half size' };
+      // A score under the bar is out whatever else is true, so it carries no "half size" or "wait".
+      const shown = (x, limit) => (limit && (limit.verdict === 'NO_TRADE' || !(x < cfg.minScoreToTrade)) ? limit : null);
+      const cell = (x, limit) => `<td class="num sc ${cls(x, limit)}"${limit ? ` title="${esc(cap(limit.why))}"` : ''}><span class="sc-n">${x ?? '–'}</span>${limit ? `<small>${LIMITS[limit.verdict]}</small>` : ''}</td>`;
       const rows = scanRows.map((r) => {
         if (r.error) return `<tr><th scope="row"><span class="code">${esc(r.symbol)}</span></th><td colspan="3" class="muted">${esc(r.error)}</td></tr>`;
-        const side = (r.long ?? -1) >= (r.short ?? -1) ? 'long' : 'short';
+        const open = (x, limit) => (limit && limit.verdict === 'NO_TRADE' ? -1 : x ?? -1);
+        const side = open(r.long, r.longLimit) >= open(r.short, r.shortLimit) ? 'long' : 'short';
         const trend = [r.dailyTrend, scannedHorizon === 'intraday' && r.m15Trend ? `15 min: ${r.m15Trend}` : ''].filter(Boolean).join('; ');
         return `<tr>
           <th scope="row"><span class="code">${esc(r.symbol)}</span><small>${esc(trend)}</small></th>
-          <td class="num sc ${cls(r.long)}">${r.long ?? '–'}</td>
-          <td class="num sc ${cls(r.short)}">${r.short ?? '–'}</td>
+          ${cell(r.long, shown(r.long, r.longLimit))}
+          ${cell(r.short, shown(r.short, r.shortLimit))}
           <td class="act"><button type="button" class="btn quiet sm" data-act="check-sym" data-sym="${esc(r.symbol)}" data-side="${side}" aria-label="Check a ${side === 'long' ? 'buy' : 'sell'} of ${esc(r.symbol)}">Check</button></td>
         </tr>`;
       }).join('');
       table = `<table class="scan"><thead><tr><th scope="col">Market</th><th scope="col" class="num">Buy</th><th scope="col" class="num">Sell</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody>${rows}</tbody></table>
-        <p class="fine">Setup score out of 100 for a buy and for a sell, from the same rules as a check: trend on two timeframes, the dollar or yen, momentum, the session and room to the next level. Bold meets your GO bar of ${cfg.goScore}; faint is under ${cfg.minScoreToTrade}. A high score is a market to look at, not a signal to trade.</p>`;
+        <p class="fine">Setup score out of 100 for a buy and for a sell, from the same rules as a check: trend on two timeframes, the dollar or yen, momentum, the session and room to the next level. Bold meets your GO bar of ${cfg.goScore}; faint is under ${cfg.minScoreToTrade}. Under a score: "no trade" is against the daily trend and the dollar (or yen), "half size" is against the daily trend, "wait" is stretched. A high score is a market to look at, not a signal to trade.</p>`;
     }
     return `<section class="block" id="scan-block"><h3>Scan your watchlist</h3>
       <div class="scan-tools">
@@ -278,7 +283,7 @@ export function initMarket(app) {
     parts.push(scanHtml());
     if (brief) {
       if (brief.errors.length) parts.push(`<details class="folded"><summary>Data that did not load (${brief.errors.length})</summary><ul class="plain">${brief.errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul></details>`);
-      parts.push(`<p class="fine">Prices from Yahoo Finance, a few minutes delayed at most. <span class="star">*</span> Gold, silver and oil are futures prices (COMEX and NYMEX), a few dollars from your broker's. News from the ForexFactory calendar for this week, rate decisions from the central banks' published schedules. Loaded at ${esc(brief.asOf.local)} (${esc(brief.asOf.ny)} New York).</p>`);
+      parts.push(`<p class="fine">Prices from Yahoo Finance, a few minutes delayed at most. <span class="star">*</span> Gold, silver, oil and US30 are futures prices (COMEX, NYMEX and CBOT), a little away from your broker's. News from the ForexFactory calendar for this week, rate decisions from the central banks' published schedules. Loaded at ${esc(brief.asOf.local)} (${esc(brief.asOf.ny)} New York).</p>`);
     }
     root.innerHTML = parts.join('');
   }

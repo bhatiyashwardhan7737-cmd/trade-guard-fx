@@ -224,6 +224,42 @@ export const PHASE_LABELS = {
 };
 
 /**
+ * Daily trading hours in New York time, for markets that close every day:
+ * 18:00 to 17:00 for metals, oil and US30 (a one-hour break), or what the user
+ * set for their broker (spec.hours, e.g. "09:30-16:00"). null = around the clock.
+ */
+export function dailyHours(spec = {}) {
+  const m = /^(\d{1,2}:[0-5]\d)\s*-\s*(\d{1,2}:[0-5]\d)$/.exec(String(spec.hours || (spec.dailyBreak ? '18:00-17:00' : '')).trim());
+  if (!m) return null;
+  const open = toMinutes(m[1]) % 1440;
+  const close = toMinutes(m[2]) % 1440;
+  return open === close ? null : { open, close };
+}
+
+const PHASE_EDGES = [
+  [LONDON, 8 * 60, 'London opens'], [NY, 8 * 60, 'New York opens'], [LONDON, 17 * 60, 'London closes'],
+  [NY, 15 * 60, 'New York winds down'], [NY, 16 * 60 + 55, 'rollover hours begin'], [NY, 18 * 60 + 15, 'rollover hours end'],
+];
+
+/** The next moment the trading session changes, or this market closes for the day. */
+export function nextSessionEdge(epochMs = Date.now(), spec = {}) {
+  const now = { [LONDON]: zoned(epochMs, LONDON).minutes, [NY]: zoned(epochMs, NY).minutes };
+  const hrs = dailyHours(spec);
+  let best = null;
+  for (const [tz, minute, label] of hrs ? [...PHASE_EDGES, [NY, hrs.close, 'the market closes for the day']] : PHASE_EDGES) {
+    const left = ((minute - now[tz]) % 1440 + 1440) % 1440 || 1440;
+    const at = epochMs - (epochMs % 60000) + left * 60000;
+    if (!best || at < best.at) best = { at, label };
+  }
+  return best;
+}
+
+/** When the first full 1-hour candle that starts at or after an instant has closed. */
+export function fullHourAfter(epochMs) {
+  return (Math.ceil(epochMs / 3600000) + 1) * 3600000;
+}
+
+/**
  * Is the market for this instrument open right now?
  * state: 'open' | 'weekend' | 'holiday' | 'daily-break' | 'rollover'
  * `rollover` means open but spreads are usually wide (17:00 to 18:15 New York).
@@ -239,10 +275,12 @@ export function marketState(epochMs = Date.now(), spec = {}, extraHolidays = {})
   const weekendClosed = wd === 6 || (wd === 5 && m >= toMinutes('17:00')) || (wd === 0 && m < toMinutes('17:00'));
   if (weekendClosed) return { ...base, state: 'weekend', open: false, phase: 'closed', label: 'Weekend: market closed' };
   if (hol && hol.type === 'closed') return { ...base, state: 'holiday', open: false, phase: 'closed', label: `${hol.name}: market closed at most brokers` };
-  if (spec.dailyBreak && m >= toMinutes('17:00') && m < toMinutes('18:00')) {
-    return { ...base, state: 'daily-break', open: false, phase: 'closed', label: 'Daily break (17:00-18:00 New York): no trading' };
+  const hrs = dailyHours(spec);
+  if (hrs && (hrs.close < hrs.open ? m >= hrs.close && m < hrs.open : m >= hrs.close || m < hrs.open)) {
+    const usual = hrs.close === 17 * 60 && hrs.open === 18 * 60;
+    return { ...base, state: 'daily-break', open: false, phase: 'closed', label: usual ? 'Daily break (17:00-18:00 New York): no trading' : `Outside trading hours (${fmtMinutes(hrs.open)}-${fmtMinutes(hrs.close)} New York): no trading` };
   }
-  const minutesToWeekClose = wd === 5 ? toMinutes('17:00') - m : null;
+  const minutesToWeekClose = wd === 5 ? Math.min(17 * 60, hrs && hrs.close > m ? hrs.close : 17 * 60) - m : null;
   if (m >= toMinutes('16:55') && m < toMinutes('18:15')) {
     return { ...base, state: 'rollover', open: true, label: 'Rollover: spreads are usually wide until about 18:15 New York', minutesToWeekClose };
   }
@@ -252,13 +290,14 @@ export function marketState(epochMs = Date.now(), spec = {}, extraHolidays = {})
 /** When the market next opens (Sunday 17:00 New York, or after a break/holiday). */
 function nextOpen(epochMs, spec, extraHolidays) {
   const ny = zoned(epochMs, NY);
+  const hrs = dailyHours(spec);
   let d = ny.date;
   for (let k = 0; k < 10; k++) {
-    const wd = weekdayOf(d);
     // Sessions open at 17:00 New York (18:00 for instruments with a daily break), Sunday to Thursday.
-    const t = zonedEpoch(d, spec.dailyBreak ? '18:00' : '17:00', NY);
+    const t = zonedEpoch(d, hrs ? fmtMinutes(hrs.open) : '17:00', NY);
     const opensForFx = fxDate(t + 60000);
-    if (t > epochMs && wd !== 5 && wd !== 6 && !(holidayOn(opensForFx, extraHolidays)?.type === 'closed')) return t;
+    const wd = weekdayOf(opensForFx);
+    if (t > epochMs && wd >= 1 && wd <= 5 && !(holidayOn(opensForFx, extraHolidays)?.type === 'closed')) return t;
     d = addDays(d, 1);
   }
   return null;

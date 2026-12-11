@@ -169,6 +169,13 @@ export function createDataClient({
     }
     const meta = result.meta || {};
     const off = Number(meta.gmtoffset) || 0;
+    // gmtoffset is the exchange's offset today. Dating bars with it puts every bar from
+    // the other half of the year an hour out, and a bar stamped midnight a day early.
+    const tz = meta.exchangeTimezoneName;
+    const dateOf = (t) => {
+      try { if (tz) return zoned(t * 1000, tz).date; } catch { /* a zone this system does not know */ }
+      return new Date((t + off) * 1000).toISOString().slice(0, 10);
+    };
     const q = result.indicators?.quote?.[0] || {};
     const ts = result.timestamp || [];
     const daily = /d|wk|mo/.test(interval.replace(/\d/g, ''));
@@ -176,8 +183,7 @@ export function createDataClient({
     for (let i = 0; i < ts.length; i++) {
       const o = q.open?.[i]; const h = q.high?.[i]; const l = q.low?.[i]; const c = q.close?.[i];
       if (![o, h, l, c].every((x) => typeof x === 'number' && Number.isFinite(x))) continue;
-      const date = new Date((ts[i] + off) * 1000).toISOString().slice(0, 10);
-      bars.push({ t: ts[i], o, h, l, c, v: q.volume?.[i] || 0, date });
+      bars.push({ t: ts[i], o, h, l, c, v: q.volume?.[i] || 0, date: dateOf(ts[i]) });
     }
     // Yahoo sometimes repeats the live bar; keep the last copy.
     const dedup = [];

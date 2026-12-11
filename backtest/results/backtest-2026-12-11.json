@@ -1,0 +1,2628 @@
+{
+  "generatedAt": "2026-12-11T16:40:45.624Z",
+  "engineVersion": "1.1.0",
+  "rulesAsOf": "2026-12-11",
+  "data": {
+    "source": "Yahoo Finance hourly bars, grouped into trading days ending 17:00 New York",
+    "range": "730d",
+    "instruments": [
+      {
+        "code": "XAUUSD",
+        "yahoo": "GC=F",
+        "proxy": "COMEX gold futures (front month)",
+        "firstDay": "2024-07-22",
+        "lastDay": "2026-12-10",
+        "days": 615,
+        "hourlyBars": 13775,
+        "swingTestFrom": "2025-05-29"
+      },
+      {
+        "code": "XAGUSD",
+        "yahoo": "SI=F",
+        "proxy": "COMEX silver futures (front month)",
+        "firstDay": "2024-07-22",
+        "lastDay": "2026-12-10",
+        "days": 615,
+        "hourlyBars": 13771,
+        "swingTestFrom": "2025-05-29"
+      },
+      {
+        "code": "USOIL",
+        "yahoo": "CL=F",
+        "proxy": "NYMEX WTI crude futures (front month)",
+        "firstDay": "2024-07-22",
+        "lastDay": "2026-12-10",
+        "days": 615,
+        "hourlyBars": 13572,
+        "swingTestFrom": "2025-05-29"
+      },
+      {
+        "code": "EURUSD",
+        "yahoo": "EURUSD=X",
+        "proxy": null,
+        "firstDay": "2024-02-26",
+        "lastDay": "2026-12-10",
+        "days": 729,
+        "hourlyBars": 17270,
+        "swingTestFrom": "2024-12-30"
+      },
+      {
+        "code": "GBPUSD",
+        "yahoo": "GBPUSD=X",
+        "proxy": null,
+        "firstDay": "2024-02-26",
+        "lastDay": "2026-12-10",
+        "days": 729,
+        "hourlyBars": 17272,
+        "swingTestFrom": "2024-12-30"
+      },
+      {
+        "code": "USDJPY",
+        "yahoo": "JPY=X",
+        "proxy": null,
+        "firstDay": "2024-02-26",
+        "lastDay": "2026-12-10",
+        "days": 728,
+        "hourlyBars": 17156,
+        "swingTestFrom": "2024-12-30"
+      },
+      {
+        "code": "GBPJPY",
+        "yahoo": "GBPJPY=X",
+        "proxy": null,
+        "firstDay": "2024-02-26",
+        "lastDay": "2026-12-10",
+        "days": 729,
+        "hourlyBars": 17278,
+        "swingTestFrom": "2024-12-30"
+      },
+      {
+        "code": "US30",
+        "yahoo": "YM=F",
+        "proxy": "CBOT E-mini Dow futures (front month)",
+        "firstDay": "2024-07-22",
+        "lastDay": "2026-12-10",
+        "days": 616,
+        "hourlyBars": 13738,
+        "swingTestFrom": "2025-05-29"
+      }
+    ]
+  },
+  "failed": [],
+  "assumptions": {
+    "spreads": {
+      "XAUUSD": "$0.30",
+      "XAGUSD": "$0.030",
+      "USOIL": "$0.04",
+      "EURUSD": "1.2 pips",
+      "GBPUSD": "1.5 pips",
+      "USDJPY": "1.4 pips",
+      "GBPJPY": "3 pips",
+      "US30": "2.5 points"
+    },
+    "slippage": "half a spread on every stop exit; a gap through the stop fills at the opening price; targets fill at the target, never better",
+    "swap": "estimated from policy rates (USD 4%, EUR 2%, GBP 3.75%, JPY 1%; gold and silver 0.5%, oil and US30 0%) minus a 1.5% a year broker markup, charged at each 17:00 New York rollover, three times on Wednesdays (Fridays for oil and US30). Swap credits are not counted, as in the live checks",
+    "commission": "none (standard accounts build it into the spread)",
+    "blocked": "trades whose spread is 25% or more of the stop distance are skipped, because the live check blocks them (in practice, London breakouts after a very narrow Asian range)",
+    "swingEntry": "the open of the 19:00 New York hourly bar after the signal close, once the rollover hours are over",
+    "intradayExit": "the close of the 15:00 New York hourly bar (16:00), before the rollover",
+    "biases": [
+      "The window is short: about two years of trades after a 220-day warm-up. It covers one interest-rate cycle and a long gold rally, and a short window can flatter or hide an edge.",
+      "Gold, silver, oil and US30 are front-month futures. Contract rolls (gold every two months, oil every month, US30 every three) show up as small price jumps, and futures prices differ from broker CFD prices.",
+      "The US30 spread is an estimate for a standard account.",
+      "Swap uses today's policy rates for the whole period. Real swap rates moved with interest rates and differ by broker.",
+      "Spreads widen around news, at the daily rollover and on holidays. The test charges the normal spread throughout, so real costs are somewhat higher (it does avoid entering during the rollover).",
+      "Fills are at hourly opening prices, the target or the stop. Real fills vary, especially in fast markets.",
+      "The intraday score is an approximation: it uses hourly bars where the live check uses 15-minute bars, and it leaves out the dollar index's move on the day.",
+      "Yahoo's prices come from data vendors and differ slightly from any broker's quotes."
+    ]
+  },
+  "swing": {
+    "window": {
+      "from": "2024-12-31",
+      "to": "2026-12-10",
+      "splitAt": "2026-01-20"
+    },
+    "strategies": {
+      "trend_pullback": {
+        "all": {
+          "n": 162,
+          "months": 24,
+          "winRatePct": 43.83,
+          "grossWinRatePct": 46.91,
+          "avgWinR": 1.32,
+          "avgLossR": -0.92,
+          "expectancyGrossR": 0.12,
+          "expectancyR": 0.06,
+          "ci95R": [
+            -0.186,
+            0.307
+          ],
+          "tStat": 0.48,
+          "profitFactor": 1.12,
+          "avgCostR": 0.059,
+          "avgSwapR": 0.047,
+          "avgHours": 210.69,
+          "worstLosingStreak": 7,
+          "verdict": "not distinguishable from zero after costs"
+        },
+        "longs": {
+          "n": 113,
+          "months": 22,
+          "winRatePct": 46.02,
+          "grossWinRatePct": 49.56,
+          "avgWinR": 1.38,
+          "avgLossR": -0.91,
+          "expectancyGrossR": 0.209,
+          "expectancyR": 0.144,
+          "ci95R": [
+            -0.17,
+            0.493
+          ],
+          "tStat": 0.86,
+          "profitFactor": 1.29,
+          "avgCostR": 0.063,
+          "avgSwapR": 0.052,
+          "avgHours": 215.39,
+          "worstLosingStreak": 7
+        },
+        "shorts": {
+          "n": 49,
+          "months": 20,
+          "winRatePct": 38.78,
+          "grossWinRatePct": 40.82,
+          "avgWinR": 1.17,
+          "avgLossR": -0.96,
+          "expectancyGrossR": -0.085,
+          "expectancyR": -0.133,
+          "ci95R": [
+            -0.38,
+            0.191
+          ],
+          "tStat": -0.93,
+          "profitFactor": 0.77,
+          "avgCostR": 0.049,
+          "avgSwapR": 0.036,
+          "avgHours": 199.86,
+          "worstLosingStreak": 7
+        },
+        "firstHalf": {
+          "n": 89,
+          "months": 14,
+          "winRatePct": 51.69,
+          "grossWinRatePct": 56.18,
+          "avgWinR": 1.36,
+          "avgLossR": -0.91,
+          "expectancyGrossR": 0.329,
+          "expectancyR": 0.261,
+          "ci95R": [
+            -0.126,
+            0.637
+          ],
+          "tStat": 1.34,
+          "profitFactor": 1.59,
+          "avgCostR": 0.065,
+          "avgSwapR": 0.052,
+          "avgHours": 215.25,
+          "worstLosingStreak": 7
+        },
+        "secondHalf": {
+          "n": 73,
+          "months": 11,
+          "winRatePct": 34.25,
+          "grossWinRatePct": 35.62,
+          "avgWinR": 1.26,
+          "avgLossR": -0.94,
+          "expectancyGrossR": -0.134,
+          "expectancyR": -0.185,
+          "ci95R": [
+            -0.373,
+            0.005
+          ],
+          "tStat": -1.94,
+          "profitFactor": 0.7,
+          "avgCostR": 0.052,
+          "avgSwapR": 0.041,
+          "avgHours": 205.14,
+          "worstLosingStreak": 7
+        },
+        "scoreAtLeast65": {
+          "n": 157,
+          "months": 24,
+          "winRatePct": 44.59,
+          "grossWinRatePct": 47.77,
+          "avgWinR": 1.32,
+          "avgLossR": -0.92,
+          "expectancyGrossR": 0.139,
+          "expectancyR": 0.078,
+          "ci95R": [
+            -0.156,
+            0.322
+          ],
+          "tStat": 0.65,
+          "profitFactor": 1.15,
+          "avgCostR": 0.059,
+          "avgSwapR": 0.048,
+          "avgHours": 209.71,
+          "worstLosingStreak": 7
+        },
+        "scoreBelow65": {
+          "n": 5,
+          "months": 5,
+          "winRatePct": 20,
+          "grossWinRatePct": 20,
+          "avgWinR": 1.68,
+          "avgLossR": -1.04,
+          "expectancyGrossR": -0.459,
+          "expectancyR": -0.498,
+          "ci95R": [
+            -1.076,
+            0.6
+          ],
+          "tStat": -1.02,
+          "profitFactor": 0.4,
+          "avgCostR": 0.043,
+          "avgSwapR": 0.031,
+          "avgHours": 241.6,
+          "worstLosingStreak": 3
+        },
+        "byInstrument": {
+          "XAUUSD": {
+            "n": 18,
+            "winRatePct": 55.56,
+            "expectancyR": 0.29,
+            "ci95R": [
+              -0.285,
+              0.899
+            ]
+          },
+          "XAGUSD": {
+            "n": 11,
+            "winRatePct": 54.55,
+            "expectancyR": 0.414,
+            "ci95R": [
+              -0.318,
+              1.367
+            ]
+          },
+          "USOIL": {
+            "n": 20,
+            "winRatePct": 55,
+            "expectancyR": 0.074,
+            "ci95R": [
+              -0.377,
+              0.554
+            ]
+          },
+          "EURUSD": {
+            "n": 24,
+            "winRatePct": 37.5,
+            "expectancyR": -0.015,
+            "ci95R": [
+              -0.424,
+              0.482
+            ]
+          },
+          "GBPUSD": {
+            "n": 21,
+            "winRatePct": 28.57,
+            "expectancyR": -0.21,
+            "ci95R": [
+              -0.702,
+              0.372
+            ]
+          },
+          "USDJPY": {
+            "n": 20,
+            "winRatePct": 50,
+            "expectancyR": 0.32,
+            "ci95R": [
+              -0.273,
+              0.961
+            ]
+          },
+          "GBPJPY": {
+            "n": 28,
+            "winRatePct": 39.29,
+            "expectancyR": -0.057,
+            "ci95R": [
+              -0.41,
+              0.3
+            ]
+          },
+          "US30": {
+            "n": 20,
+            "winRatePct": 40,
+            "expectancyR": -0.078,
+            "ci95R": [
+              -0.456,
+              0.304
+            ]
+          }
+        }
+      },
+      "breakout_20d": {
+        "all": {
+          "n": 174,
+          "months": 23,
+          "winRatePct": 41.95,
+          "grossWinRatePct": 44.25,
+          "avgWinR": 1.34,
+          "avgLossR": -0.95,
+          "expectancyGrossR": 0.067,
+          "expectancyR": 0.013,
+          "ci95R": [
+            -0.211,
+            0.235
+          ],
+          "tStat": 0.12,
+          "profitFactor": 1.02,
+          "avgCostR": 0.053,
+          "avgSwapR": 0.041,
+          "avgHours": 193.4,
+          "worstLosingStreak": 12,
+          "verdict": "not distinguishable from zero after costs"
+        },
+        "longs": {
+          "n": 104,
+          "months": 23,
+          "winRatePct": 45.19,
+          "grossWinRatePct": 47.12,
+          "avgWinR": 1.32,
+          "avgLossR": -0.99,
+          "expectancyGrossR": 0.115,
+          "expectancyR": 0.056,
+          "ci95R": [
+            -0.175,
+            0.259
+          ],
+          "tStat": 0.51,
+          "profitFactor": 1.1,
+          "avgCostR": 0.057,
+          "avgSwapR": 0.046,
+          "avgHours": 190.68,
+          "worstLosingStreak": 8
+        },
+        "shorts": {
+          "n": 70,
+          "months": 20,
+          "winRatePct": 37.14,
+          "grossWinRatePct": 40,
+          "avgWinR": 1.38,
+          "avgLossR": -0.9,
+          "expectancyGrossR": -0.006,
+          "expectancyR": -0.051,
+          "ci95R": [
+            -0.547,
+            0.377
+          ],
+          "tStat": -0.22,
+          "profitFactor": 0.91,
+          "avgCostR": 0.045,
+          "avgSwapR": 0.034,
+          "avgHours": 197.44,
+          "worstLosingStreak": 9
+        },
+        "firstHalf": {
+          "n": 92,
+          "months": 13,
+          "winRatePct": 39.13,
+          "grossWinRatePct": 41.3,
+          "avgWinR": 1.22,
+          "avgLossR": -0.98,
+          "expectancyGrossR": -0.06,
+          "expectancyR": -0.119,
+          "ci95R": [
+            -0.416,
+            0.131
+          ],
+          "tStat": -0.85,
+          "profitFactor": 0.8,
+          "avgCostR": 0.059,
+          "avgSwapR": 0.047,
+          "avgHours": 191.77,
+          "worstLosingStreak": 12
+        },
+        "secondHalf": {
+          "n": 82,
+          "months": 11,
+          "winRatePct": 45.12,
+          "grossWinRatePct": 47.56,
+          "avgWinR": 1.47,
+          "avgLossR": -0.91,
+          "expectancyGrossR": 0.209,
+          "expectancyR": 0.162,
+          "ci95R": [
+            -0.135,
+            0.447
+          ],
+          "tStat": 1.06,
+          "profitFactor": 1.32,
+          "avgCostR": 0.045,
+          "avgSwapR": 0.035,
+          "avgHours": 195.23,
+          "worstLosingStreak": 7
+        },
+        "scoreAtLeast65": {
+          "n": 117,
+          "months": 23,
+          "winRatePct": 44.44,
+          "grossWinRatePct": 46.15,
+          "avgWinR": 1.29,
+          "avgLossR": -0.95,
+          "expectancyGrossR": 0.101,
+          "expectancyR": 0.044,
+          "ci95R": [
+            -0.215,
+            0.272
+          ],
+          "tStat": 0.36,
+          "profitFactor": 1.08,
+          "avgCostR": 0.056,
+          "avgSwapR": 0.045,
+          "avgHours": 206.08,
+          "worstLosingStreak": 7
+        },
+        "scoreBelow65": {
+          "n": 57,
+          "months": 23,
+          "winRatePct": 36.84,
+          "grossWinRatePct": 40.35,
+          "avgWinR": 1.49,
+          "avgLossR": -0.95,
+          "expectancyGrossR": -0.005,
+          "expectancyR": -0.05,
+          "ci95R": [
+            -0.343,
+            0.254
+          ],
+          "tStat": -0.32,
+          "profitFactor": 0.92,
+          "avgCostR": 0.045,
+          "avgSwapR": 0.034,
+          "avgHours": 167.39,
+          "worstLosingStreak": 6
+        },
+        "byInstrument": {
+          "XAUUSD": {
+            "n": 19,
+            "winRatePct": 57.89,
+            "expectancyR": 0.666,
+            "ci95R": [
+              0.075,
+              1.214
+            ]
+          },
+          "XAGUSD": {
+            "n": 18,
+            "winRatePct": 66.67,
+            "expectancyR": 0.805,
+            "ci95R": [
+              0.173,
+              1.346
+            ]
+          },
+          "USOIL": {
+            "n": 16,
+            "winRatePct": 50,
+            "expectancyR": 0.271,
+            "ci95R": [
+              -0.319,
+              0.889
+            ]
+          },
+          "EURUSD": {
+            "n": 26,
+            "winRatePct": 50,
+            "expectancyR": 0.171,
+            "ci95R": [
+              -0.312,
+              0.686
+            ]
+          },
+          "GBPUSD": {
+            "n": 27,
+            "winRatePct": 29.63,
+            "expectancyR": -0.301,
+            "ci95R": [
+              -0.621,
+              0.077
+            ]
+          },
+          "USDJPY": {
+            "n": 22,
+            "winRatePct": 31.82,
+            "expectancyR": -0.308,
+            "ci95R": [
+              -0.752,
+              0.244
+            ]
+          },
+          "GBPJPY": {
+            "n": 24,
+            "winRatePct": 20.83,
+            "expectancyR": -0.518,
+            "ci95R": [
+              -0.856,
+              -0.14
+            ]
+          },
+          "US30": {
+            "n": 22,
+            "winRatePct": 40.91,
+            "expectancyR": -0.285,
+            "ci95R": [
+              -0.669,
+              0.161
+            ]
+          }
+        }
+      },
+      "rsi2_meanrev": {
+        "all": {
+          "n": 145,
+          "months": 24,
+          "winRatePct": 66.21,
+          "grossWinRatePct": 66.9,
+          "avgWinR": 0.24,
+          "avgLossR": -0.4,
+          "expectancyGrossR": 0.038,
+          "expectancyR": 0.026,
+          "ci95R": [
+            -0.037,
+            0.091
+          ],
+          "tStat": 0.8,
+          "profitFactor": 1.19,
+          "avgCostR": 0.013,
+          "avgSwapR": 0.008,
+          "avgHours": 77.35,
+          "worstLosingStreak": 7,
+          "verdict": "not distinguishable from zero after costs"
+        },
+        "longs": {
+          "n": 93,
+          "months": 21,
+          "winRatePct": 66.67,
+          "grossWinRatePct": 67.74,
+          "avgWinR": 0.23,
+          "avgLossR": -0.43,
+          "expectancyGrossR": 0.024,
+          "expectancyR": 0.011,
+          "ci95R": [
+            -0.074,
+            0.096
+          ],
+          "tStat": 0.25,
+          "profitFactor": 1.08,
+          "avgCostR": 0.013,
+          "avgSwapR": 0.009,
+          "avgHours": 75.75,
+          "worstLosingStreak": 3
+        },
+        "shorts": {
+          "n": 52,
+          "months": 20,
+          "winRatePct": 65.38,
+          "grossWinRatePct": 65.38,
+          "avgWinR": 0.26,
+          "avgLossR": -0.34,
+          "expectancyGrossR": 0.064,
+          "expectancyR": 0.052,
+          "ci95R": [
+            -0.045,
+            0.148
+          ],
+          "tStat": 1.06,
+          "profitFactor": 1.44,
+          "avgCostR": 0.011,
+          "avgSwapR": 0.006,
+          "avgHours": 80.21,
+          "worstLosingStreak": 5
+        },
+        "firstHalf": {
+          "n": 71,
+          "months": 13,
+          "winRatePct": 70.42,
+          "grossWinRatePct": 71.83,
+          "avgWinR": 0.23,
+          "avgLossR": -0.33,
+          "expectancyGrossR": 0.081,
+          "expectancyR": 0.065,
+          "ci95R": [
+            0.001,
+            0.144
+          ],
+          "tStat": 1.76,
+          "profitFactor": 1.66,
+          "avgCostR": 0.016,
+          "avgSwapR": 0.011,
+          "avgHours": 77.65,
+          "worstLosingStreak": 3
+        },
+        "secondHalf": {
+          "n": 74,
+          "months": 12,
+          "winRatePct": 62.16,
+          "grossWinRatePct": 62.16,
+          "avgWinR": 0.25,
+          "avgLossR": -0.45,
+          "expectancyGrossR": -0.003,
+          "expectancyR": -0.012,
+          "ci95R": [
+            -0.112,
+            0.088
+          ],
+          "tStat": -0.24,
+          "profitFactor": 0.93,
+          "avgCostR": 0.01,
+          "avgSwapR": 0.006,
+          "avgHours": 77.07,
+          "worstLosingStreak": 7
+        },
+        "scoreAtLeast65": {
+          "n": 45,
+          "months": 20,
+          "winRatePct": 68.89,
+          "grossWinRatePct": 71.11,
+          "avgWinR": 0.27,
+          "avgLossR": -0.22,
+          "expectancyGrossR": 0.13,
+          "expectancyR": 0.115,
+          "ci95R": [
+            0.018,
+            0.207
+          ],
+          "tStat": 2.44,
+          "profitFactor": 2.68,
+          "avgCostR": 0.014,
+          "avgSwapR": 0.009,
+          "avgHours": 73.89,
+          "worstLosingStreak": 4
+        },
+        "scoreBelow65": {
+          "n": 100,
+          "months": 23,
+          "winRatePct": 65,
+          "grossWinRatePct": 65,
+          "avgWinR": 0.23,
+          "avgLossR": -0.47,
+          "expectancyGrossR": -0.003,
+          "expectancyR": -0.015,
+          "ci95R": [
+            -0.101,
+            0.069
+          ],
+          "tStat": -0.34,
+          "profitFactor": 0.91,
+          "avgCostR": 0.012,
+          "avgSwapR": 0.007,
+          "avgHours": 78.91,
+          "worstLosingStreak": 6
+        },
+        "byInstrument": {
+          "XAUUSD": {
+            "n": 15,
+            "winRatePct": 80,
+            "expectancyR": 0.008,
+            "ci95R": [
+              -0.164,
+              0.155
+            ]
+          },
+          "XAGUSD": {
+            "n": 11,
+            "winRatePct": 45.45,
+            "expectancyR": -0.114,
+            "ci95R": [
+              -0.381,
+              0.097
+            ]
+          },
+          "USOIL": {
+            "n": 15,
+            "winRatePct": 73.33,
+            "expectancyR": 0.05,
+            "ci95R": [
+              -0.14,
+              0.207
+            ]
+          },
+          "EURUSD": {
+            "n": 22,
+            "winRatePct": 50,
+            "expectancyR": -0.064,
+            "ci95R": [
+              -0.215,
+              0.095
+            ]
+          },
+          "GBPUSD": {
+            "n": 21,
+            "winRatePct": 52.38,
+            "expectancyR": 0.022,
+            "ci95R": [
+              -0.127,
+              0.19
+            ]
+          },
+          "USDJPY": {
+            "n": 17,
+            "winRatePct": 70.59,
+            "expectancyR": 0.058,
+            "ci95R": [
+              -0.129,
+              0.195
+            ]
+          },
+          "GBPJPY": {
+            "n": 23,
+            "winRatePct": 82.61,
+            "expectancyR": 0.08,
+            "ci95R": [
+              -0.065,
+              0.208
+            ]
+          },
+          "US30": {
+            "n": 21,
+            "winRatePct": 71.43,
+            "expectancyR": 0.106,
+            "ci95R": [
+              -0.049,
+              0.273
+            ]
+          }
+        }
+      },
+      "random_entry": {
+        "all": {
+          "n": 184,
+          "months": 24,
+          "winRatePct": 41.85,
+          "grossWinRatePct": 42.93,
+          "avgWinR": 1.42,
+          "avgLossR": -0.93,
+          "expectancyGrossR": 0.105,
+          "expectancyR": 0.052,
+          "ci95R": [
+            -0.103,
+            0.206
+          ],
+          "tStat": 0.66,
+          "profitFactor": 1.1,
+          "avgCostR": 0.052,
+          "avgSwapR": 0.04,
+          "avgHours": 196.81,
+          "worstLosingStreak": 10,
+          "verdict": "not distinguishable from zero after costs"
+        },
+        "longs": {
+          "n": 101,
+          "months": 23,
+          "winRatePct": 45.54,
+          "grossWinRatePct": 46.53,
+          "avgWinR": 1.47,
+          "avgLossR": -0.92,
+          "expectancyGrossR": 0.229,
+          "expectancyR": 0.172,
+          "ci95R": [
+            -0.033,
+            0.391
+          ],
+          "tStat": 1.6,
+          "profitFactor": 1.34,
+          "avgCostR": 0.054,
+          "avgSwapR": 0.042,
+          "avgHours": 204.01,
+          "worstLosingStreak": 7
+        },
+        "shorts": {
+          "n": 83,
+          "months": 23,
+          "winRatePct": 37.35,
+          "grossWinRatePct": 38.55,
+          "avgWinR": 1.34,
+          "avgLossR": -0.95,
+          "expectancyGrossR": -0.046,
+          "expectancyR": -0.094,
+          "ci95R": [
+            -0.36,
+            0.169
+          ],
+          "tStat": -0.68,
+          "profitFactor": 0.84,
+          "avgCostR": 0.048,
+          "avgSwapR": 0.038,
+          "avgHours": 188.05,
+          "worstLosingStreak": 11
+        },
+        "firstHalf": {
+          "n": 89,
+          "months": 14,
+          "winRatePct": 41.57,
+          "grossWinRatePct": 41.57,
+          "avgWinR": 1.42,
+          "avgLossR": -0.94,
+          "expectancyGrossR": 0.096,
+          "expectancyR": 0.04,
+          "ci95R": [
+            -0.195,
+            0.347
+          ],
+          "tStat": 0.29,
+          "profitFactor": 1.07,
+          "avgCostR": 0.053,
+          "avgSwapR": 0.041,
+          "avgHours": 196.44,
+          "worstLosingStreak": 10
+        },
+        "secondHalf": {
+          "n": 95,
+          "months": 11,
+          "winRatePct": 42.11,
+          "grossWinRatePct": 44.21,
+          "avgWinR": 1.42,
+          "avgLossR": -0.92,
+          "expectancyGrossR": 0.114,
+          "expectancyR": 0.063,
+          "ci95R": [
+            -0.102,
+            0.272
+          ],
+          "tStat": 0.67,
+          "profitFactor": 1.12,
+          "avgCostR": 0.05,
+          "avgSwapR": 0.04,
+          "avgHours": 197.16,
+          "worstLosingStreak": 4
+        },
+        "scoreAtLeast65": {
+          "n": 65,
+          "months": 18,
+          "winRatePct": 40,
+          "grossWinRatePct": 40,
+          "avgWinR": 1.38,
+          "avgLossR": -0.89,
+          "expectancyGrossR": 0.067,
+          "expectancyR": 0.015,
+          "ci95R": [
+            -0.211,
+            0.255
+          ],
+          "tStat": 0.13,
+          "profitFactor": 1.03,
+          "avgCostR": 0.051,
+          "avgSwapR": 0.039,
+          "avgHours": 200.86,
+          "worstLosingStreak": 5
+        },
+        "scoreBelow65": {
+          "n": 119,
+          "months": 24,
+          "winRatePct": 42.86,
+          "grossWinRatePct": 44.54,
+          "avgWinR": 1.44,
+          "avgLossR": -0.96,
+          "expectancyGrossR": 0.126,
+          "expectancyR": 0.072,
+          "ci95R": [
+            -0.17,
+            0.31
+          ],
+          "tStat": 0.59,
+          "profitFactor": 1.13,
+          "avgCostR": 0.052,
+          "avgSwapR": 0.041,
+          "avgHours": 194.6,
+          "worstLosingStreak": 7
+        },
+        "byInstrument": {
+          "XAUUSD": {
+            "n": 20,
+            "winRatePct": 25,
+            "expectancyR": -0.147,
+            "ci95R": [
+              -0.707,
+              0.498
+            ]
+          },
+          "XAGUSD": {
+            "n": 21,
+            "winRatePct": 42.86,
+            "expectancyR": 0.193,
+            "ci95R": [
+              -0.403,
+              0.746
+            ]
+          },
+          "USOIL": {
+            "n": 22,
+            "winRatePct": 40.91,
+            "expectancyR": 0.109,
+            "ci95R": [
+              -0.397,
+              0.683
+            ]
+          },
+          "EURUSD": {
+            "n": 27,
+            "winRatePct": 37.04,
+            "expectancyR": -0.218,
+            "ci95R": [
+              -0.556,
+              0.117
+            ]
+          },
+          "GBPUSD": {
+            "n": 23,
+            "winRatePct": 47.83,
+            "expectancyR": 0.181,
+            "ci95R": [
+              -0.324,
+              0.746
+            ]
+          },
+          "USDJPY": {
+            "n": 26,
+            "winRatePct": 38.46,
+            "expectancyR": -0.143,
+            "ci95R": [
+              -0.523,
+              0.238
+            ]
+          },
+          "GBPJPY": {
+            "n": 27,
+            "winRatePct": 59.26,
+            "expectancyR": 0.446,
+            "ci95R": [
+              0.002,
+              0.92
+            ]
+          },
+          "US30": {
+            "n": 18,
+            "winRatePct": 38.89,
+            "expectancyR": -0.029,
+            "ci95R": [
+              -0.589,
+              0.54
+            ]
+          }
+        }
+      },
+      "any_day": {
+        "all": {
+          "n": 7071,
+          "months": 25,
+          "winRatePct": 39,
+          "grossWinRatePct": 40.08,
+          "avgWinR": 1.32,
+          "avgLossR": -0.95,
+          "expectancyGrossR": -0.013,
+          "expectancyR": -0.066,
+          "ci95R": [
+            -0.108,
+            -0.029
+          ],
+          "tStat": -3.27,
+          "profitFactor": 0.89,
+          "avgCostR": 0.054,
+          "avgSwapR": 0.042,
+          "avgHours": 200.68,
+          "worstLosingStreak": 41,
+          "verdict": "negative after costs (95% interval below zero)"
+        },
+        "longs": {
+          "n": 3538,
+          "months": 25,
+          "winRatePct": 43.89,
+          "grossWinRatePct": 44.91,
+          "avgWinR": 1.32,
+          "avgLossR": -0.95,
+          "expectancyGrossR": 0.102,
+          "expectancyR": 0.045,
+          "ci95R": [
+            -0.124,
+            0.205
+          ],
+          "tStat": 0.53,
+          "profitFactor": 1.08,
+          "avgCostR": 0.057,
+          "avgSwapR": 0.045,
+          "avgHours": 205.56,
+          "worstLosingStreak": 41
+        },
+        "shorts": {
+          "n": 3533,
+          "months": 25,
+          "winRatePct": 34.11,
+          "grossWinRatePct": 35.24,
+          "avgWinR": 1.32,
+          "avgLossR": -0.95,
+          "expectancyGrossR": -0.128,
+          "expectancyR": -0.178,
+          "ci95R": [
+            -0.337,
+            -0.002
+          ],
+          "tStat": -2.09,
+          "profitFactor": 0.72,
+          "avgCostR": 0.051,
+          "avgSwapR": 0.039,
+          "avgHours": 195.78,
+          "worstLosingStreak": 57
+        },
+        "firstHalf": {
+          "n": 3512,
+          "months": 14,
+          "winRatePct": 38.1,
+          "grossWinRatePct": 39.35,
+          "avgWinR": 1.3,
+          "avgLossR": -0.95,
+          "expectancyGrossR": -0.034,
+          "expectancyR": -0.09,
+          "ci95R": [
+            -0.145,
+            -0.036
+          ],
+          "tStat": -3.22,
+          "profitFactor": 0.85,
+          "avgCostR": 0.057,
+          "avgSwapR": 0.044,
+          "avgHours": 200.82,
+          "worstLosingStreak": 24
+        },
+        "secondHalf": {
+          "n": 3559,
+          "months": 12,
+          "winRatePct": 39.9,
+          "grossWinRatePct": 40.8,
+          "avgWinR": 1.34,
+          "avgLossR": -0.96,
+          "expectancyGrossR": 0.008,
+          "expectancyR": -0.043,
+          "ci95R": [
+            -0.096,
+            0.006
+          ],
+          "tStat": -1.63,
+          "profitFactor": 0.93,
+          "avgCostR": 0.05,
+          "avgSwapR": 0.04,
+          "avgHours": 200.54,
+          "worstLosingStreak": 41
+        },
+        "scoreAtLeast65": {
+          "n": 2651,
+          "months": 25,
+          "winRatePct": 42.21,
+          "grossWinRatePct": 43.34,
+          "avgWinR": 1.31,
+          "avgLossR": -0.95,
+          "expectancyGrossR": 0.058,
+          "expectancyR": 0.003,
+          "ci95R": [
+            -0.149,
+            0.162
+          ],
+          "tStat": 0.04,
+          "profitFactor": 1.01,
+          "avgCostR": 0.055,
+          "avgSwapR": 0.043,
+          "avgHours": 202.96,
+          "worstLosingStreak": 46
+        },
+        "scoreBelow65": {
+          "n": 4420,
+          "months": 25,
+          "winRatePct": 37.08,
+          "grossWinRatePct": 38.12,
+          "avgWinR": 1.33,
+          "avgLossR": -0.95,
+          "expectancyGrossR": -0.055,
+          "expectancyR": -0.108,
+          "ci95R": [
+            -0.206,
+            -0.013
+          ],
+          "tStat": -2.18,
+          "profitFactor": 0.82,
+          "avgCostR": 0.053,
+          "avgSwapR": 0.042,
+          "avgHours": 199.31,
+          "worstLosingStreak": 39
+        },
+        "byInstrument": {
+          "XAUUSD": {
+            "n": 772,
+            "winRatePct": 42.75,
+            "expectancyR": 0.064,
+            "ci95R": [
+              -0.043,
+              0.172
+            ]
+          },
+          "XAGUSD": {
+            "n": 770,
+            "winRatePct": 43.38,
+            "expectancyR": 0.119,
+            "ci95R": [
+              0.044,
+              0.196
+            ]
+          },
+          "USOIL": {
+            "n": 764,
+            "winRatePct": 39.53,
+            "expectancyR": -0.06,
+            "ci95R": [
+              -0.148,
+              0.024
+            ]
+          },
+          "EURUSD": {
+            "n": 1003,
+            "winRatePct": 38.88,
+            "expectancyR": -0.076,
+            "ci95R": [
+              -0.16,
+              0.007
+            ]
+          },
+          "GBPUSD": {
+            "n": 999,
+            "winRatePct": 37.64,
+            "expectancyR": -0.091,
+            "ci95R": [
+              -0.173,
+              -0.011
+            ]
+          },
+          "USDJPY": {
+            "n": 996,
+            "winRatePct": 37.05,
+            "expectancyR": -0.128,
+            "ci95R": [
+              -0.202,
+              -0.053
+            ]
+          },
+          "GBPJPY": {
+            "n": 992,
+            "winRatePct": 37.7,
+            "expectancyR": -0.142,
+            "ci95R": [
+              -0.236,
+              -0.049
+            ]
+          },
+          "US30": {
+            "n": 775,
+            "winRatePct": 36.52,
+            "expectancyR": -0.166,
+            "ci95R": [
+              -0.242,
+              -0.098
+            ]
+          }
+        }
+      }
+    },
+    "scoreBucketsAnyDay": [
+      {
+        "bucket": "under 45",
+        "n": 2779,
+        "months": 25,
+        "winRatePct": 35.48,
+        "grossWinRatePct": 36.7,
+        "avgWinR": 1.29,
+        "avgLossR": -0.95,
+        "expectancyGrossR": -0.099,
+        "expectancyR": -0.155,
+        "ci95R": [
+          -0.311,
+          0.007
+        ],
+        "tStat": -1.94,
+        "profitFactor": 0.75,
+        "avgCostR": 0.057,
+        "avgSwapR": 0.045,
+        "avgHours": 201.16,
+        "worstLosingStreak": 46
+      },
+      {
+        "bucket": "45-64",
+        "n": 1641,
+        "months": 24,
+        "winRatePct": 39.79,
+        "grossWinRatePct": 40.52,
+        "avgWinR": 1.37,
+        "avgLossR": -0.95,
+        "expectancyGrossR": 0.018,
+        "expectancyR": -0.028,
+        "ci95R": [
+          -0.113,
+          0.045
+        ],
+        "tStat": -0.7,
+        "profitFactor": 0.95,
+        "avgCostR": 0.046,
+        "avgSwapR": 0.036,
+        "avgHours": 196.17,
+        "worstLosingStreak": 26
+      },
+      {
+        "bucket": "65-74",
+        "n": 986,
+        "months": 24,
+        "winRatePct": 44.42,
+        "grossWinRatePct": 45.64,
+        "avgWinR": 1.26,
+        "avgLossR": -0.94,
+        "expectancyGrossR": 0.089,
+        "expectancyR": 0.033,
+        "ci95R": [
+          -0.141,
+          0.199
+        ],
+        "tStat": 0.39,
+        "profitFactor": 1.06,
+        "avgCostR": 0.055,
+        "avgSwapR": 0.045,
+        "avgHours": 204.92,
+        "worstLosingStreak": 41
+      },
+      {
+        "bucket": "75+",
+        "n": 1665,
+        "months": 25,
+        "winRatePct": 40.9,
+        "grossWinRatePct": 41.98,
+        "avgWinR": 1.35,
+        "avgLossR": -0.96,
+        "expectancyGrossR": 0.04,
+        "expectancyR": -0.015,
+        "ci95R": [
+          -0.208,
+          0.181
+        ],
+        "tStat": -0.15,
+        "profitFactor": 0.97,
+        "avgCostR": 0.055,
+        "avgSwapR": 0.042,
+        "avgHours": 201.8,
+        "worstLosingStreak": 41
+      }
+    ],
+    "scoreBucketsSignalTrades": [
+      {
+        "bucket": "under 45",
+        "n": 47,
+        "months": 21,
+        "winRatePct": 57.45,
+        "grossWinRatePct": 57.45,
+        "avgWinR": 0.19,
+        "avgLossR": -0.56,
+        "expectancyGrossR": -0.115,
+        "expectancyR": -0.127,
+        "ci95R": [
+          -0.252,
+          -0.001
+        ],
+        "tStat": -2.02,
+        "profitFactor": 0.46,
+        "avgCostR": 0.013,
+        "avgSwapR": 0.008,
+        "avgHours": 84.89,
+        "worstLosingStreak": 5
+      },
+      {
+        "bucket": "45-64",
+        "n": 115,
+        "months": 23,
+        "winRatePct": 52.17,
+        "grossWinRatePct": 53.91,
+        "avgWinR": 0.71,
+        "avgLossR": -0.79,
+        "expectancyGrossR": 0.022,
+        "expectancyR": -0.007,
+        "ci95R": [
+          -0.142,
+          0.142
+        ],
+        "tStat": -0.1,
+        "profitFactor": 0.98,
+        "avgCostR": 0.029,
+        "avgSwapR": 0.021,
+        "avgHours": 127.39,
+        "worstLosingStreak": 8
+      },
+      {
+        "bucket": "65-74",
+        "n": 117,
+        "months": 23,
+        "winRatePct": 48.72,
+        "grossWinRatePct": 52.99,
+        "avgWinR": 0.89,
+        "avgLossR": -0.81,
+        "expectancyGrossR": 0.073,
+        "expectancyR": 0.023,
+        "ci95R": [
+          -0.184,
+          0.209
+        ],
+        "tStat": 0.22,
+        "profitFactor": 1.05,
+        "avgCostR": 0.05,
+        "avgSwapR": 0.041,
+        "avgHours": 175.65,
+        "worstLosingStreak": 8
+      },
+      {
+        "bucket": "75+",
+        "n": 202,
+        "months": 25,
+        "winRatePct": 47.52,
+        "grossWinRatePct": 49.01,
+        "avgWinR": 1.21,
+        "avgLossR": -0.91,
+        "expectancyGrossR": 0.153,
+        "expectancyR": 0.099,
+        "ci95R": [
+          -0.145,
+          0.361
+        ],
+        "tStat": 0.78,
+        "profitFactor": 1.21,
+        "avgCostR": 0.053,
+        "avgSwapR": 0.042,
+        "avgHours": 197.07,
+        "worstLosingStreak": 16
+      }
+    ]
+  },
+  "intraday": {
+    "window": {
+      "from": "2024-05-21",
+      "to": "2026-12-10",
+      "splitAt": "2025-10-02",
+      "sessions": 666
+    },
+    "strategies": {
+      "london_breakout": {
+        "all": {
+          "n": 3252,
+          "months": 32,
+          "winRatePct": 46.65,
+          "grossWinRatePct": 47.2,
+          "avgWinR": 0.92,
+          "avgLossR": -0.74,
+          "expectancyGrossR": 0.08,
+          "expectancyR": 0.035,
+          "ci95R": [
+            0.001,
+            0.073
+          ],
+          "tStat": 1.89,
+          "profitFactor": 1.09,
+          "avgCostR": 0.042,
+          "avgSwapR": 0,
+          "avgHours": 9.07,
+          "worstLosingStreak": 13,
+          "verdict": "barely above zero after costs (95% interval starts at +0.001R, which can be luck)"
+        },
+        "longs": {
+          "n": 1756,
+          "months": 32,
+          "winRatePct": 48.58,
+          "grossWinRatePct": 49.26,
+          "avgWinR": 0.91,
+          "avgLossR": -0.74,
+          "expectancyGrossR": 0.108,
+          "expectancyR": 0.061,
+          "ci95R": [
+            0.003,
+            0.123
+          ],
+          "tStat": 2.02,
+          "profitFactor": 1.16,
+          "avgCostR": 0.042,
+          "avgSwapR": 0,
+          "avgHours": 9.22,
+          "worstLosingStreak": 13
+        },
+        "shorts": {
+          "n": 1496,
+          "months": 32,
+          "winRatePct": 44.39,
+          "grossWinRatePct": 44.79,
+          "avgWinR": 0.93,
+          "avgLossR": -0.74,
+          "expectancyGrossR": 0.047,
+          "expectancyR": 0.004,
+          "ci95R": [
+            -0.05,
+            0.062
+          ],
+          "tStat": 0.13,
+          "profitFactor": 1.01,
+          "avgCostR": 0.042,
+          "avgSwapR": 0,
+          "avgHours": 8.89,
+          "worstLosingStreak": 15
+        },
+        "firstHalf": {
+          "n": 1662,
+          "months": 18,
+          "winRatePct": 45.85,
+          "grossWinRatePct": 46.39,
+          "avgWinR": 0.93,
+          "avgLossR": -0.77,
+          "expectancyGrossR": 0.061,
+          "expectancyR": 0.012,
+          "ci95R": [
+            -0.026,
+            0.049
+          ],
+          "tStat": 0.61,
+          "profitFactor": 1.03,
+          "avgCostR": 0.046,
+          "avgSwapR": 0,
+          "avgHours": 8.9,
+          "worstLosingStreak": 13
+        },
+        "secondHalf": {
+          "n": 1590,
+          "months": 15,
+          "winRatePct": 47.48,
+          "grossWinRatePct": 48.05,
+          "avgWinR": 0.9,
+          "avgLossR": -0.7,
+          "expectancyGrossR": 0.1,
+          "expectancyR": 0.059,
+          "ci95R": [
+            0.003,
+            0.117
+          ],
+          "tStat": 1.99,
+          "profitFactor": 1.16,
+          "avgCostR": 0.037,
+          "avgSwapR": 0,
+          "avgHours": 9.25,
+          "worstLosingStreak": 10
+        },
+        "scoreAtLeast65": {
+          "n": 1350,
+          "months": 32,
+          "winRatePct": 48.52,
+          "grossWinRatePct": 48.96,
+          "avgWinR": 0.92,
+          "avgLossR": -0.75,
+          "expectancyGrossR": 0.107,
+          "expectancyR": 0.06,
+          "ci95R": [
+            0.009,
+            0.107
+          ],
+          "tStat": 2.43,
+          "profitFactor": 1.15,
+          "avgCostR": 0.042,
+          "avgSwapR": 0,
+          "avgHours": 8.99,
+          "worstLosingStreak": 10
+        },
+        "scoreBelow65": {
+          "n": 1902,
+          "months": 32,
+          "winRatePct": 45.32,
+          "grossWinRatePct": 45.95,
+          "avgWinR": 0.92,
+          "avgLossR": -0.73,
+          "expectancyGrossR": 0.062,
+          "expectancyR": 0.017,
+          "ci95R": [
+            -0.029,
+            0.065
+          ],
+          "tStat": 0.7,
+          "profitFactor": 1.04,
+          "avgCostR": 0.042,
+          "avgSwapR": 0,
+          "avgHours": 9.13,
+          "worstLosingStreak": 12
+        },
+        "byInstrument": {
+          "XAUUSD": {
+            "n": 282,
+            "winRatePct": 50.35,
+            "expectancyR": 0.061,
+            "ci95R": [
+              -0.033,
+              0.156
+            ]
+          },
+          "XAGUSD": {
+            "n": 292,
+            "winRatePct": 47.26,
+            "expectancyR": -0.004,
+            "ci95R": [
+              -0.085,
+              0.073
+            ]
+          },
+          "USOIL": {
+            "n": 414,
+            "winRatePct": 43,
+            "expectancyR": -0.029,
+            "ci95R": [
+              -0.119,
+              0.069
+            ]
+          },
+          "EURUSD": {
+            "n": 493,
+            "winRatePct": 48.68,
+            "expectancyR": 0.056,
+            "ci95R": [
+              -0.017,
+              0.131
+            ]
+          },
+          "GBPUSD": {
+            "n": 549,
+            "winRatePct": 48.09,
+            "expectancyR": 0.084,
+            "ci95R": [
+              0.015,
+              0.159
+            ]
+          },
+          "USDJPY": {
+            "n": 395,
+            "winRatePct": 47.85,
+            "expectancyR": 0.046,
+            "ci95R": [
+              -0.023,
+              0.115
+            ]
+          },
+          "GBPJPY": {
+            "n": 450,
+            "winRatePct": 45.33,
+            "expectancyR": -0.032,
+            "ci95R": [
+              -0.099,
+              0.035
+            ]
+          },
+          "US30": {
+            "n": 377,
+            "winRatePct": 42.97,
+            "expectancyR": 0.085,
+            "ci95R": [
+              -0.016,
+              0.194
+            ]
+          }
+        }
+      },
+      "session_trend": {
+        "all": {
+          "n": 1473,
+          "months": 32,
+          "winRatePct": 35.71,
+          "grossWinRatePct": 35.85,
+          "avgWinR": 1.69,
+          "avgLossR": -1.02,
+          "expectancyGrossR": 0.05,
+          "expectancyR": -0.056,
+          "ci95R": [
+            -0.126,
+            0.013
+          ],
+          "tStat": -1.58,
+          "profitFactor": 0.91,
+          "avgCostR": 0.103,
+          "avgSwapR": 0,
+          "avgHours": 4.07,
+          "worstLosingStreak": 17,
+          "verdict": "not distinguishable from zero after costs"
+        },
+        "longs": {
+          "n": 895,
+          "months": 32,
+          "winRatePct": 37.21,
+          "grossWinRatePct": 37.43,
+          "avgWinR": 1.66,
+          "avgLossR": -1.03,
+          "expectancyGrossR": 0.086,
+          "expectancyR": -0.027,
+          "ci95R": [
+            -0.119,
+            0.062
+          ],
+          "tStat": -0.58,
+          "profitFactor": 0.96,
+          "avgCostR": 0.104,
+          "avgSwapR": 0,
+          "avgHours": 4.29,
+          "worstLosingStreak": 17
+        },
+        "shorts": {
+          "n": 578,
+          "months": 31,
+          "winRatePct": 33.39,
+          "grossWinRatePct": 33.39,
+          "avgWinR": 1.73,
+          "avgLossR": -1.02,
+          "expectancyGrossR": -0.007,
+          "expectancyR": -0.103,
+          "ci95R": [
+            -0.231,
+            0.014
+          ],
+          "tStat": -1.64,
+          "profitFactor": 0.85,
+          "avgCostR": 0.101,
+          "avgSwapR": 0,
+          "avgHours": 3.72,
+          "worstLosingStreak": 16
+        },
+        "firstHalf": {
+          "n": 729,
+          "months": 18,
+          "winRatePct": 34.02,
+          "grossWinRatePct": 34.29,
+          "avgWinR": 1.67,
+          "avgLossR": -1.03,
+          "expectancyGrossR": 0.001,
+          "expectancyR": -0.111,
+          "ci95R": [
+            -0.23,
+            0.013
+          ],
+          "tStat": -1.77,
+          "profitFactor": 0.84,
+          "avgCostR": 0.113,
+          "avgSwapR": 0,
+          "avgHours": 3.76,
+          "worstLosingStreak": 17
+        },
+        "secondHalf": {
+          "n": 744,
+          "months": 15,
+          "winRatePct": 37.37,
+          "grossWinRatePct": 37.37,
+          "avgWinR": 1.7,
+          "avgLossR": -1.02,
+          "expectancyGrossR": 0.097,
+          "expectancyR": -0.003,
+          "ci95R": [
+            -0.073,
+            0.057
+          ],
+          "tStat": -0.1,
+          "profitFactor": 0.99,
+          "avgCostR": 0.093,
+          "avgSwapR": 0,
+          "avgHours": 4.37,
+          "worstLosingStreak": 13
+        },
+        "scoreAtLeast65": {
+          "n": 1432,
+          "months": 32,
+          "winRatePct": 35.54,
+          "grossWinRatePct": 35.68,
+          "avgWinR": 1.68,
+          "avgLossR": -1.02,
+          "expectancyGrossR": 0.044,
+          "expectancyR": -0.062,
+          "ci95R": [
+            -0.13,
+            0.007
+          ],
+          "tStat": -1.74,
+          "profitFactor": 0.91,
+          "avgCostR": 0.103,
+          "avgSwapR": 0,
+          "avgHours": 4.06,
+          "worstLosingStreak": 15
+        },
+        "scoreBelow65": {
+          "n": 41,
+          "months": 20,
+          "winRatePct": 41.46,
+          "grossWinRatePct": 41.46,
+          "avgWinR": 1.82,
+          "avgLossR": -1.05,
+          "expectancyGrossR": 0.244,
+          "expectancyR": 0.141,
+          "ci95R": [
+            -0.26,
+            0.538
+          ],
+          "tStat": 0.69,
+          "profitFactor": 1.23,
+          "avgCostR": 0.108,
+          "avgSwapR": 0,
+          "avgHours": 4.29,
+          "worstLosingStreak": 6
+        },
+        "byInstrument": {
+          "XAUUSD": {
+            "n": 191,
+            "winRatePct": 41.36,
+            "expectancyR": 0.139,
+            "ci95R": [
+              -0.06,
+              0.34
+            ]
+          },
+          "XAGUSD": {
+            "n": 169,
+            "winRatePct": 36.69,
+            "expectancyR": -0.058,
+            "ci95R": [
+              -0.257,
+              0.146
+            ]
+          },
+          "USOIL": {
+            "n": 136,
+            "winRatePct": 35.29,
+            "expectancyR": -0.055,
+            "ci95R": [
+              -0.266,
+              0.16
+            ]
+          },
+          "EURUSD": {
+            "n": 184,
+            "winRatePct": 35.33,
+            "expectancyR": -0.09,
+            "ci95R": [
+              -0.281,
+              0.094
+            ]
+          },
+          "GBPUSD": {
+            "n": 199,
+            "winRatePct": 35.68,
+            "expectancyR": -0.091,
+            "ci95R": [
+              -0.257,
+              0.069
+            ]
+          },
+          "USDJPY": {
+            "n": 223,
+            "winRatePct": 38.12,
+            "expectancyR": 0.035,
+            "ci95R": [
+              -0.132,
+              0.203
+            ]
+          },
+          "GBPJPY": {
+            "n": 228,
+            "winRatePct": 31.58,
+            "expectancyR": -0.207,
+            "ci95R": [
+              -0.358,
+              -0.058
+            ]
+          },
+          "US30": {
+            "n": 143,
+            "winRatePct": 30.77,
+            "expectancyR": -0.129,
+            "ci95R": [
+              -0.375,
+              0.103
+            ]
+          }
+        }
+      },
+      "random_session": {
+        "all": {
+          "n": 4763,
+          "months": 32,
+          "winRatePct": 34.96,
+          "grossWinRatePct": 35.12,
+          "avgWinR": 1.68,
+          "avgLossR": -1.02,
+          "expectancyGrossR": 0.03,
+          "expectancyR": -0.078,
+          "ci95R": [
+            -0.107,
+            -0.049
+          ],
+          "tStat": -5.21,
+          "profitFactor": 0.88,
+          "avgCostR": 0.105,
+          "avgSwapR": 0,
+          "avgHours": 4.07,
+          "worstLosingStreak": 17,
+          "verdict": "negative after costs (95% interval below zero)"
+        },
+        "longs": {
+          "n": 2359,
+          "months": 32,
+          "winRatePct": 35.74,
+          "grossWinRatePct": 35.99,
+          "avgWinR": 1.68,
+          "avgLossR": -1.02,
+          "expectancyGrossR": 0.051,
+          "expectancyR": -0.058,
+          "ci95R": [
+            -0.102,
+            -0.011
+          ],
+          "tStat": -2.49,
+          "profitFactor": 0.91,
+          "avgCostR": 0.104,
+          "avgSwapR": 0,
+          "avgHours": 4.13,
+          "worstLosingStreak": 20
+        },
+        "shorts": {
+          "n": 2404,
+          "months": 32,
+          "winRatePct": 34.19,
+          "grossWinRatePct": 34.28,
+          "avgWinR": 1.69,
+          "avgLossR": -1.03,
+          "expectancyGrossR": 0.009,
+          "expectancyR": -0.097,
+          "ci95R": [
+            -0.156,
+            -0.037
+          ],
+          "tStat": -3.17,
+          "profitFactor": 0.86,
+          "avgCostR": 0.105,
+          "avgSwapR": 0,
+          "avgHours": 4.01,
+          "worstLosingStreak": 16
+        },
+        "firstHalf": {
+          "n": 2349,
+          "months": 18,
+          "winRatePct": 34.95,
+          "grossWinRatePct": 35.08,
+          "avgWinR": 1.68,
+          "avgLossR": -1.03,
+          "expectancyGrossR": 0.032,
+          "expectancyR": -0.084,
+          "ci95R": [
+            -0.124,
+            -0.049
+          ],
+          "tStat": -4.47,
+          "profitFactor": 0.87,
+          "avgCostR": 0.113,
+          "avgSwapR": 0,
+          "avgHours": 3.8,
+          "worstLosingStreak": 14
+        },
+        "secondHalf": {
+          "n": 2414,
+          "months": 15,
+          "winRatePct": 34.96,
+          "grossWinRatePct": 35.17,
+          "avgWinR": 1.69,
+          "avgLossR": -1.02,
+          "expectancyGrossR": 0.028,
+          "expectancyR": -0.072,
+          "ci95R": [
+            -0.116,
+            -0.022
+          ],
+          "tStat": -3.02,
+          "profitFactor": 0.89,
+          "avgCostR": 0.097,
+          "avgSwapR": 0,
+          "avgHours": 4.33,
+          "worstLosingStreak": 17
+        },
+        "scoreAtLeast65": {
+          "n": 1398,
+          "months": 32,
+          "winRatePct": 33.76,
+          "grossWinRatePct": 33.91,
+          "avgWinR": 1.68,
+          "avgLossR": -1.03,
+          "expectancyGrossR": -0.007,
+          "expectancyR": -0.113,
+          "ci95R": [
+            -0.19,
+            -0.034
+          ],
+          "tStat": -2.81,
+          "profitFactor": 0.83,
+          "avgCostR": 0.105,
+          "avgSwapR": 0,
+          "avgHours": 4.02,
+          "worstLosingStreak": 18
+        },
+        "scoreBelow65": {
+          "n": 3365,
+          "months": 32,
+          "winRatePct": 35.45,
+          "grossWinRatePct": 35.63,
+          "avgWinR": 1.68,
+          "avgLossR": -1.02,
+          "expectancyGrossR": 0.045,
+          "expectancyR": -0.063,
+          "ci95R": [
+            -0.102,
+            -0.022
+          ],
+          "tStat": -3.05,
+          "profitFactor": 0.9,
+          "avgCostR": 0.104,
+          "avgSwapR": 0,
+          "avgHours": 4.09,
+          "worstLosingStreak": 18
+        },
+        "byInstrument": {
+          "XAUUSD": {
+            "n": 538,
+            "winRatePct": 34.57,
+            "expectancyR": -0.051,
+            "ci95R": [
+              -0.178,
+              0.071
+            ]
+          },
+          "XAGUSD": {
+            "n": 508,
+            "winRatePct": 34.65,
+            "expectancyR": -0.12,
+            "ci95R": [
+              -0.208,
+              -0.026
+            ]
+          },
+          "USOIL": {
+            "n": 526,
+            "winRatePct": 34.6,
+            "expectancyR": -0.102,
+            "ci95R": [
+              -0.183,
+              -0.023
+            ]
+          },
+          "EURUSD": {
+            "n": 662,
+            "winRatePct": 39.12,
+            "expectancyR": 0.007,
+            "ci95R": [
+              -0.081,
+              0.095
+            ]
+          },
+          "GBPUSD": {
+            "n": 663,
+            "winRatePct": 30.92,
+            "expectancyR": -0.216,
+            "ci95R": [
+              -0.314,
+              -0.126
+            ]
+          },
+          "USDJPY": {
+            "n": 663,
+            "winRatePct": 35.75,
+            "expectancyR": -0.045,
+            "ci95R": [
+              -0.149,
+              0.057
+            ]
+          },
+          "GBPJPY": {
+            "n": 665,
+            "winRatePct": 34.44,
+            "expectancyR": -0.111,
+            "ci95R": [
+              -0.194,
+              -0.019
+            ]
+          },
+          "US30": {
+            "n": 538,
+            "winRatePct": 35.5,
+            "expectancyR": 0.026,
+            "ci95R": [
+              -0.09,
+              0.15
+            ]
+          }
+        }
+      }
+    },
+    "scoreBucketsRandom": [
+      {
+        "bucket": "under 45",
+        "n": 1397,
+        "months": 32,
+        "winRatePct": 34.22,
+        "grossWinRatePct": 34.43,
+        "avgWinR": 1.7,
+        "avgLossR": -1.02,
+        "expectancyGrossR": 0.014,
+        "expectancyR": -0.092,
+        "ci95R": [
+          -0.17,
+          -0.003
+        ],
+        "tStat": -2.17,
+        "profitFactor": 0.86,
+        "avgCostR": 0.106,
+        "avgSwapR": 0,
+        "avgHours": 4.03,
+        "worstLosingStreak": 21
+      },
+      {
+        "bucket": "45-64",
+        "n": 1968,
+        "months": 32,
+        "winRatePct": 36.33,
+        "grossWinRatePct": 36.48,
+        "avgWinR": 1.67,
+        "avgLossR": -1.02,
+        "expectancyGrossR": 0.068,
+        "expectancyR": -0.043,
+        "ci95R": [
+          -0.1,
+          0.015
+        ],
+        "tStat": -1.43,
+        "profitFactor": 0.93,
+        "avgCostR": 0.103,
+        "avgSwapR": 0,
+        "avgHours": 4.14,
+        "worstLosingStreak": 15
+      },
+      {
+        "bucket": "65-74",
+        "n": 701,
+        "months": 32,
+        "winRatePct": 33.95,
+        "grossWinRatePct": 33.95,
+        "avgWinR": 1.69,
+        "avgLossR": -1.03,
+        "expectancyGrossR": 0,
+        "expectancyR": -0.106,
+        "ci95R": [
+          -0.227,
+          0.013
+        ],
+        "tStat": -1.74,
+        "profitFactor": 0.84,
+        "avgCostR": 0.106,
+        "avgSwapR": 0,
+        "avgHours": 3.99,
+        "worstLosingStreak": 11
+      },
+      {
+        "bucket": "75+",
+        "n": 697,
+        "months": 32,
+        "winRatePct": 33.57,
+        "grossWinRatePct": 33.86,
+        "avgWinR": 1.67,
+        "avgLossR": -1.02,
+        "expectancyGrossR": -0.015,
+        "expectancyR": -0.12,
+        "ci95R": [
+          -0.229,
+          -0.01
+        ],
+        "tStat": -2.11,
+        "profitFactor": 0.82,
+        "avgCostR": 0.105,
+        "avgSwapR": 0,
+        "avgHours": 4.04,
+        "worstLosingStreak": 15
+      }
+    ],
+    "scoreBucketsSignalTrades": [
+      {
+        "bucket": "under 45",
+        "n": 414,
+        "months": 32,
+        "winRatePct": 43,
+        "grossWinRatePct": 43.48,
+        "avgWinR": 1,
+        "avgLossR": -0.79,
+        "expectancyGrossR": 0.027,
+        "expectancyR": -0.019,
+        "ci95R": [
+          -0.133,
+          0.082
+        ],
+        "tStat": -0.34,
+        "profitFactor": 0.96,
+        "avgCostR": 0.046,
+        "avgSwapR": 0,
+        "avgHours": 8.52,
+        "worstLosingStreak": 8
+      },
+      {
+        "bucket": "45-64",
+        "n": 1529,
+        "months": 32,
+        "winRatePct": 45.85,
+        "grossWinRatePct": 46.5,
+        "avgWinR": 0.92,
+        "avgLossR": -0.72,
+        "expectancyGrossR": 0.076,
+        "expectancyR": 0.031,
+        "ci95R": [
+          -0.031,
+          0.093
+        ],
+        "tStat": 0.95,
+        "profitFactor": 1.08,
+        "avgCostR": 0.042,
+        "avgSwapR": 0,
+        "avgHours": 9.16,
+        "worstLosingStreak": 11
+      },
+      {
+        "bucket": "65-74",
+        "n": 1082,
+        "months": 32,
+        "winRatePct": 41.59,
+        "grossWinRatePct": 41.87,
+        "avgWinR": 1.19,
+        "avgLossR": -0.87,
+        "expectancyGrossR": 0.053,
+        "expectancyR": -0.014,
+        "ci95R": [
+          -0.089,
+          0.063
+        ],
+        "tStat": -0.37,
+        "profitFactor": 0.97,
+        "avgCostR": 0.065,
+        "avgSwapR": 0,
+        "avgHours": 6.95,
+        "worstLosingStreak": 12
+      },
+      {
+        "bucket": "75+",
+        "n": 1700,
+        "months": 32,
+        "winRatePct": 42,
+        "grossWinRatePct": 42.29,
+        "avgWinR": 1.29,
+        "avgLossR": -0.93,
+        "expectancyGrossR": 0.088,
+        "expectancyR": 0.004,
+        "ci95R": [
+          -0.057,
+          0.062
+        ],
+        "tStat": 0.14,
+        "profitFactor": 1.01,
+        "avgCostR": 0.079,
+        "avgSwapR": 0,
+        "avgHours": 6.13,
+        "worstLosingStreak": 13
+      }
+    ]
+  },
+  "targets": {
+    "swingAnyDay": [
+      {
+        "targetR": 0.25,
+        "n": 7207,
+        "winRatePct": 79.84,
+        "expectancyR": -0.019,
+        "ci95R": [
+          -0.032,
+          -0.005
+        ]
+      },
+      {
+        "targetR": 0.5,
+        "n": 7188,
+        "winRatePct": 66.17,
+        "expectancyR": -0.029,
+        "ci95R": [
+          -0.043,
+          -0.015
+        ]
+      },
+      {
+        "targetR": 0.75,
+        "n": 7156,
+        "winRatePct": 56.82,
+        "expectancyR": -0.03,
+        "ci95R": [
+          -0.041,
+          -0.02
+        ]
+      },
+      {
+        "targetR": 1,
+        "n": 7128,
+        "winRatePct": 49.55,
+        "expectancyR": -0.042,
+        "ci95R": [
+          -0.045,
+          -0.039
+        ]
+      },
+      {
+        "targetR": 1.5,
+        "n": 7093,
+        "winRatePct": 41.66,
+        "expectancyR": -0.061,
+        "ci95R": [
+          -0.089,
+          -0.036
+        ]
+      },
+      {
+        "targetR": 2,
+        "n": 7071,
+        "winRatePct": 39,
+        "expectancyR": -0.066,
+        "ci95R": [
+          -0.108,
+          -0.029
+        ]
+      },
+      {
+        "targetR": 3,
+        "n": 7063,
+        "winRatePct": 37.94,
+        "expectancyR": -0.07,
+        "ci95R": [
+          -0.124,
+          -0.02
+        ]
+      }
+    ],
+    "swingPullback": [
+      {
+        "targetR": 0.25,
+        "n": 377,
+        "winRatePct": 83.02,
+        "expectancyR": 0.023,
+        "ci95R": [
+          -0.029,
+          0.071
+        ]
+      },
+      {
+        "targetR": 0.5,
+        "n": 285,
+        "winRatePct": 71.58,
+        "expectancyR": 0.052,
+        "ci95R": [
+          -0.044,
+          0.142
+        ]
+      },
+      {
+        "targetR": 0.75,
+        "n": 221,
+        "winRatePct": 60.18,
+        "expectancyR": 0.025,
+        "ci95R": [
+          -0.111,
+          0.164
+        ]
+      },
+      {
+        "targetR": 1,
+        "n": 191,
+        "winRatePct": 52.36,
+        "expectancyR": 0.01,
+        "ci95R": [
+          -0.145,
+          0.162
+        ]
+      },
+      {
+        "targetR": 1.5,
+        "n": 171,
+        "winRatePct": 45.61,
+        "expectancyR": 0.032,
+        "ci95R": [
+          -0.174,
+          0.258
+        ]
+      },
+      {
+        "targetR": 2,
+        "n": 162,
+        "winRatePct": 43.83,
+        "expectancyR": 0.06,
+        "ci95R": [
+          -0.186,
+          0.307
+        ]
+      },
+      {
+        "targetR": 3,
+        "n": 159,
+        "winRatePct": 44.65,
+        "expectancyR": 0.068,
+        "ci95R": [
+          -0.17,
+          0.305
+        ]
+      }
+    ],
+    "intradayBoth": [
+      {
+        "targetR": 0.25,
+        "n": 9526,
+        "winRatePct": 71.63,
+        "expectancyR": -0.186,
+        "ci95R": [
+          -0.203,
+          -0.168
+        ]
+      },
+      {
+        "targetR": 0.5,
+        "n": 9526,
+        "winRatePct": 63.13,
+        "expectancyR": -0.142,
+        "ci95R": [
+          -0.156,
+          -0.126
+        ]
+      },
+      {
+        "targetR": 0.75,
+        "n": 9526,
+        "winRatePct": 55.37,
+        "expectancyR": -0.125,
+        "ci95R": [
+          -0.135,
+          -0.113
+        ]
+      },
+      {
+        "targetR": 1,
+        "n": 9526,
+        "winRatePct": 49.09,
+        "expectancyR": -0.116,
+        "ci95R": [
+          -0.123,
+          -0.108
+        ]
+      },
+      {
+        "targetR": 1.5,
+        "n": 9526,
+        "winRatePct": 40.06,
+        "expectancyR": -0.106,
+        "ci95R": [
+          -0.117,
+          -0.094
+        ]
+      },
+      {
+        "targetR": 2,
+        "n": 9526,
+        "winRatePct": 34.69,
+        "expectancyR": -0.09,
+        "ci95R": [
+          -0.105,
+          -0.075
+        ]
+      },
+      {
+        "targetR": 3,
+        "n": 9526,
+        "winRatePct": 29.49,
+        "expectancyR": -0.073,
+        "ci95R": [
+          -0.097,
+          -0.048
+        ]
+      }
+    ]
+  },
+  "smallAccount": {
+    "riskPerTradePct": 1,
+    "tolerancePct": 10,
+    "accounts": [
+      200,
+      1000,
+      5000,
+      10000
+    ],
+    "swing": {
+      "XAUUSD": {
+        "signals": 52,
+        "medianMinLotRiskUsd": 153.72,
+        "medianMinLotMarginUsd": 210.03,
+        "takeablePct": {
+          "200": 0,
+          "1000": 0,
+          "5000": 0,
+          "10000": 21.15
+        }
+      },
+      "XAGUSD": {
+        "signals": 40,
+        "medianMinLotRiskUsd": 206.96,
+        "medianMinLotMarginUsd": 305.67,
+        "takeablePct": {
+          "200": 0,
+          "1000": 0,
+          "5000": 0,
+          "10000": 22.5
+        }
+      },
+      "USOIL": {
+        "signals": 51,
+        "medianMinLotRiskUsd": 49.96,
+        "medianMinLotMarginUsd": 67.29,
+        "takeablePct": {
+          "200": 0,
+          "1000": 0,
+          "5000": 52.94,
+          "10000": 82.35
+        }
+      },
+      "EURUSD": {
+        "signals": 72,
+        "medianMinLotRiskUsd": 12.72,
+        "medianMinLotMarginUsd": 38.63,
+        "takeablePct": {
+          "200": 0,
+          "1000": 33.33,
+          "5000": 100,
+          "10000": 100
+        }
+      },
+      "GBPUSD": {
+        "signals": 69,
+        "medianMinLotRiskUsd": 13.9,
+        "medianMinLotMarginUsd": 44.53,
+        "takeablePct": {
+          "200": 0,
+          "1000": 13.04,
+          "5000": 100,
+          "10000": 100
+        }
+      },
+      "USDJPY": {
+        "signals": 59,
+        "medianMinLotRiskUsd": 12.86,
+        "medianMinLotMarginUsd": 33.34,
+        "takeablePct": {
+          "200": 0,
+          "1000": 23.73,
+          "5000": 100,
+          "10000": 100
+        }
+      },
+      "GBPJPY": {
+        "signals": 75,
+        "medianMinLotRiskUsd": 16.56,
+        "medianMinLotMarginUsd": 44.61,
+        "takeablePct": {
+          "200": 0,
+          "1000": 8,
+          "5000": 100,
+          "10000": 100
+        }
+      },
+      "US30": {
+        "signals": 63,
+        "medianMinLotRiskUsd": 105.91,
+        "medianMinLotMarginUsd": 243.46,
+        "takeablePct": {
+          "200": 0,
+          "1000": 0,
+          "5000": 0,
+          "10000": 52.38
+        }
+      }
+    },
+    "intraday": {
+      "XAUUSD": {
+        "signals": 473,
+        "medianMinLotRiskUsd": 24.81,
+        "medianMinLotMarginUsd": 194.19,
+        "takeablePct": {
+          "200": 0,
+          "1000": 10.36,
+          "5000": 80.34,
+          "10000": 97.46
+        }
+      },
+      "XAGUSD": {
+        "signals": 461,
+        "medianMinLotRiskUsd": 30,
+        "medianMinLotMarginUsd": 236.65,
+        "takeablePct": {
+          "200": 0,
+          "1000": 11.93,
+          "5000": 69.63,
+          "10000": 89.15
+        }
+      },
+      "USOIL": {
+        "signals": 550,
+        "medianMinLotRiskUsd": 8,
+        "medianMinLotMarginUsd": 69.36,
+        "takeablePct": {
+          "200": 0.18,
+          "1000": 67.45,
+          "5000": 99.09,
+          "10000": 100
+        }
+      },
+      "EURUSD": {
+        "signals": 677,
+        "medianMinLotRiskUsd": 2.37,
+        "medianMinLotMarginUsd": 37.96,
+        "takeablePct": {
+          "200": 44.31,
+          "1000": 99.26,
+          "5000": 100,
+          "10000": 100
+        }
+      },
+      "GBPUSD": {
+        "signals": 748,
+        "medianMinLotRiskUsd": 2.85,
+        "medianMinLotMarginUsd": 44.3,
+        "takeablePct": {
+          "200": 33.29,
+          "1000": 99.33,
+          "5000": 100,
+          "10000": 100
+        }
+      },
+      "USDJPY": {
+        "signals": 618,
+        "medianMinLotRiskUsd": 3.13,
+        "medianMinLotMarginUsd": 33.36,
+        "takeablePct": {
+          "200": 36.57,
+          "1000": 98.38,
+          "5000": 100,
+          "10000": 100
+        }
+      },
+      "GBPJPY": {
+        "signals": 678,
+        "medianMinLotRiskUsd": 4.17,
+        "medianMinLotMarginUsd": 44.37,
+        "takeablePct": {
+          "200": 21.53,
+          "1000": 94.4,
+          "5000": 100,
+          "10000": 100
+        }
+      },
+      "US30": {
+        "signals": 520,
+        "medianMinLotRiskUsd": 14.56,
+        "medianMinLotMarginUsd": 234.58,
+        "takeablePct": {
+          "200": 0,
+          "1000": 34.23,
+          "5000": 98.08,
+          "10000": 99.81
+        }
+      }
+    }
+  },
+  "runtimeSec": 5
+}

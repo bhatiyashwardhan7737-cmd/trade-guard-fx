@@ -11,9 +11,12 @@ export * from './costs.js';
 export * from './risk.js';
 export * from './discipline.js';
 export * from './config.js';
+export * from './sweep.js';
+export * from './track-record.js';
 export * from './gate.js';
+export * from './manage.js';
 export * from './market.js';
 export * from './scan.js';
 export * from './format.js';
 
-export const ENGINE_VERSION = '1.0.1';
+export const ENGINE_VERSION = '1.1.0';

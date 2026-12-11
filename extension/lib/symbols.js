@@ -4,7 +4,7 @@
 // detectFromTab() returns null or
 //   { input, symbol, source, confidence: 'high'|'low', price? }
 // where `price` is the price the page's title shows (TradingView), which for
-// gold, silver and oil is closer to a broker's price than futures data is.
+// gold, silver, oil and US30 is closer to a broker's price than futures data is.
 
 import { instrumentCode } from '../engine/instruments.js';
 
@@ -60,11 +60,11 @@ export function detectFromTab({ url, title } = {}) {
     return titleCode ? hit(titleCode, 'TradingView', 'low', titlePrice) : null;
   }
 
-  // Investing.com: /currencies/eur-usd, /commodities/gold, /commodities/crude-oil
+  // Investing.com: /currencies/eur-usd, /commodities/gold, /commodities/crude-oil, /indices/us-30
   if (host.endsWith('investing.com')) {
     const c = path.match(/\/currencies\/([a-z]{3})-([a-z]{3})(?:\/|$)/i);
     if (c) return hit(codeFrom(c[1] + c[2]), 'Investing.com');
-    const m = path.match(/\/commodities\/([a-z-]+?)(?:-futures)?(?:\/|$)/i);
+    const m = path.match(/\/(?:commodities|indices)\/([a-z0-9-]+?)(?:-futures)?(?:\/|$)/i);
     return m ? hit(codeFrom(m[1]), 'Investing.com') : null;
   }
 

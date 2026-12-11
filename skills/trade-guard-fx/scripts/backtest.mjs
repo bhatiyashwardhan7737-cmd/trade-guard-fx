@@ -3,16 +3,18 @@
 //
 // Every rule below was fixed before looking at results, and nothing is tuned.
 // The questions:
-//   1. Do simple, popular chart rules make money on gold, silver, WTI oil and
-//      the main currency pairs after spread, slippage and swap?
+//   1. Do simple, popular chart rules make money on gold, silver, WTI oil, US30
+//      and the main currency pairs after spread, slippage and swap?
 //   2. Does Trade Guard's setup score separate better trades from worse ones?
 //   3. What happens to the win rate, and to profit, when only the target moves?
 //   4. How many of these trades can a small account take at 1% risk, given the
-//      0.01-lot minimum?
+//      smallest position (0.01 lot; 0.1 on US30)?
+//
+// What the check's own verdicts do is a different test: see replay.mjs.
 //
 // Data: Yahoo hourly bars, as far back as Yahoo keeps them (about 2.8 years),
 // grouped into trading days that end at 17:00 New York, as on MetaTrader. Gold,
-// silver and oil are front-month futures, the same proxies the live checks use.
+// silver, oil and US30 are front-month futures, the same proxies the live checks use.
 // Every trade is walked hour by hour; if one hour touches both the stop and the
 // target, the stop counts first.
 //
@@ -269,8 +271,8 @@ function book(x, ctx, { strategy, part, dir, e, sim, entry, stop, target }) {
     netR: net / R,
     costR: (spec.spread + sim.slip + swapCost) / R,
     swapR: swapCost / R,
-    minLotRiskUsd: 0.01 * spec.contractSize * R * q,
-    minLotMarginUsd: (0.01 * spec.contractSize * entry * q) / spec.leverage,
+    minLotRiskUsd: spec.minLot * spec.contractSize * R * q,
+    minLotMarginUsd: (spec.minLot * spec.contractSize * entry * q) / spec.leverage,
     _outDay: outDay,
   };
 }
@@ -635,6 +637,8 @@ export function summarize(trades, seed = 7) {
 export function verdictOf(s) {
   if (!s || !s.n) return 'no trades';
   if (s.n < 100) return 'too few trades to judge';
+  // A report tests many rules, so an interval that only just clears zero can be luck.
+  if (s.ci95R[0] > 0 && s.ci95R[0] < 0.01) return `barely above zero after costs (95% interval starts at +${s.ci95R[0].toFixed(3)}R, which can be luck)`;
   if (s.ci95R[0] > 0) return 'positive after costs (95% interval above zero)';
   if (s.ci95R[1] < 0) return 'negative after costs (95% interval below zero)';
   return 'not distinguishable from zero after costs';
@@ -656,10 +660,10 @@ function strategyBlock(ts, mid, codes) {
   };
 }
 
-const BUCKETS = [[0, 45, 'D (under 45)'], [45, 60, 'C (45-59)'], [60, 75, 'B (60-74)'], [75, 101, 'A (75+)']];
+const BUCKETS = E.SCORE_BANDS.map(([lo, hi]) => [lo, hi + 1, E.scoreBand(lo)]);
 const buckets = (arr) => BUCKETS.map(([lo, hi, label]) => ({ bucket: label, ...summarize(arr.filter((t) => t.score >= lo && t.score < hi)) }));
 
-/** Share of signals whose smallest position (0.01 lot) fits the risk budget, by account size. */
+/** Share of signals whose smallest position fits the risk budget, by account size. */
 function smallAccount(trades, codes) {
   const budget = (bal) => bal * (CFG.riskPerTradePct / 100) * (1 + CFG.riskTolerancePct / 100);
   const table = (ts) => Object.fromEntries(codes.map((c) => {
@@ -728,14 +732,15 @@ function assumptions(insts) {
   return {
     spreads: Object.fromEntries(insts.map((x) => [x.spec.code, E.fmtDistance(x.spec, x.spec.spread)])),
     slippage: 'half a spread on every stop exit; a gap through the stop fills at the opening price; targets fill at the target, never better',
-    swap: `estimated from policy rates (USD ${r.USD}%, EUR ${r.EUR}%, GBP ${r.GBP}%, JPY ${r.JPY}%; gold and silver ${r.XAU}%, oil ${r.WTI}%) minus a ${CFG.swapMarkupPct}% a year broker markup, charged at each 17:00 New York rollover, three times on Wednesdays (Fridays for oil). Swap credits are not counted, as in the live checks`,
+    swap: `estimated from policy rates (USD ${r.USD}%, EUR ${r.EUR}%, GBP ${r.GBP}%, JPY ${r.JPY}%; gold and silver ${r.XAU}%, oil and US30 ${r.WTI}%) minus a ${CFG.swapMarkupPct}% a year broker markup, charged at each 17:00 New York rollover, three times on Wednesdays (Fridays for oil and US30). Swap credits are not counted, as in the live checks`,
     commission: 'none (standard accounts build it into the spread)',
     blocked: `trades whose spread is ${CFG.spreadBlockPctOfStop}% or more of the stop distance are skipped, because the live check blocks them (in practice, London breakouts after a very narrow Asian range)`,
     swingEntry: 'the open of the 19:00 New York hourly bar after the signal close, once the rollover hours are over',
     intradayExit: 'the close of the 15:00 New York hourly bar (16:00), before the rollover',
     biases: [
       'The window is short: about two years of trades after a 220-day warm-up. It covers one interest-rate cycle and a long gold rally, and a short window can flatter or hide an edge.',
-      'Gold, silver and oil are front-month futures. Contract rolls (gold every two months, oil every month) show up as small price jumps, and futures prices differ from spot CFD prices by a few dollars.',
+      'Gold, silver, oil and US30 are front-month futures. Contract rolls (gold every two months, oil every month, US30 every three) show up as small price jumps, and futures prices differ from broker CFD prices.',
+      'The US30 spread is an estimate for a standard account.',
       "Swap uses today's policy rates for the whole period. Real swap rates moved with interest rates and differ by broker.",
       'Spreads widen around news, at the daily rollover and on holidays. The test charges the normal spread throughout, so real costs are somewhat higher (it does avoid entering during the rollover).',
       'Fills are at hourly opening prices, the target or the stop. Real fills vary, especially in fast markets.',
@@ -830,7 +835,12 @@ function slim(t) {
 // Report
 // ---------------------------------------------------------------------------
 
-const fmt = (x, d = 2) => (x == null || !isNum(x) ? '-' : `${x > 0 && Number(x.toFixed(d)) !== 0 ? '+' : x < 0 && Number(x.toFixed(d)) !== 0 ? '−' : ''}${Math.abs(x).toFixed(d)}`);
+// A half rounds down, so a number that was already rounded once never looks better than it was.
+const fmt = (x, d = 2) => {
+  if (x == null || !isNum(x)) return '-';
+  const v = Math.ceil(x * 10 ** d - 0.5 - 1e-9) / 10 ** d;
+  return `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(d)}`;
+};
 const HEAD = '| Test | Trades | Win rate | Avg win / loss (R) | Before costs (R) | After costs (R) | 95% interval (R) | Profit factor |\n|---|---|---|---|---|---|---|---|';
 
 function row(label, s) {
@@ -946,11 +956,11 @@ export function toMarkdown(res) {
     const money = (a) => `$${a.toLocaleString('en-US')}`;
     L.push('## What a small account can take');
     L.push('');
-    L.push(`At ${A.riskPerTradePct}% risk a trade, and up to ${A.tolerancePct}% over that, as Trade Guard allows, the smallest position (0.01 lot) has to fit within the budget. The table shows the share of each rule's signals that fit, by account size.`);
+    L.push(`At ${A.riskPerTradePct}% risk a trade, and up to ${A.tolerancePct}% over that, as Trade Guard allows, the smallest position (0.01 lot; 0.1 on US30) has to fit within the budget. The table shows the share of each rule's signals that fit, by account size.`);
     L.push('');
     for (const [label, tab] of [['Swing signals (pullback, breakout, RSI-2)', A.swing], ['Intraday signals (London breakout, with the trend)', A.intraday]]) {
       if (!Object.values(tab).some((v) => v.signals)) continue;
-      L.push(`| ${label} | Signals | 0.01 lot risks (median) | ${A.accounts.map(money).join(' | ')} |`);
+      L.push(`| ${label} | Signals | Smallest position risks (median) | ${A.accounts.map(money).join(' | ')} |`);
       L.push(`|---|---|---|${A.accounts.map(() => '---').join('|')}|`);
       for (const [code, v] of Object.entries(tab)) {
         if (!v.signals) continue;
@@ -960,7 +970,7 @@ export function toMarkdown(res) {
       L.push('');
     }
     const m = Object.entries(A.swing).filter(([, v]) => v.signals).map(([c, v]) => `${c} ${money(Math.round(v.medianMinLotMarginUsd))}`);
-    if (m.length) L.push(`Margin for 0.01 lot at the default ESMA leverage (30:1 currencies, 20:1 gold, 10:1 silver and oil), median: ${m.join(', ')}. Trade Guard keeps a new trade's margin under ${CFG.maxMarginUsePct}% of the balance; higher leverage shrinks margin but not the risk above.`);
+    if (m.length) L.push(`Margin for the smallest position at the default ESMA leverage (30:1 currencies, 20:1 gold and US30, 10:1 silver and oil), median: ${m.join(', ')}. Trade Guard keeps a new trade's margin under ${CFG.maxMarginUsePct}% of the balance; higher leverage shrinks margin but not the risk above.`);
     L.push('');
   }
   L.push('## Assumptions and biases');

@@ -30,6 +30,19 @@ function chartJson(bars, meta = {}) {
 
 const reply = (status, body) => ({ status, ok: status >= 200 && status < 300, json: async () => body });
 
+test('daily bars are dated on the exchange\'s own clock, summer and winter', async () => {
+  // Midnight New York is 04:00 UTC in summer and 05:00 UTC in winter. Yahoo gives one
+  // offset for the whole answer, today's, so in winter the summer bars came out a day early.
+  const bar = (date) => ({ t: sec(ny(date, '00:00')), o: 1, h: 2, l: 1, c: 1.5, v: 0 });
+  const dates = ['2026-06-15', '2026-06-16', '2026-10-30', '2026-11-02', '2026-12-08'];
+  const read = async (gmtoffset) => {
+    const client = E.createDataClient({ fetchImpl: async () => reply(200, chartJson(dates.map(bar), { gmtoffset, exchangeTimezoneName: 'America/New_York' })), cache: E.memoryCache(), minIntervalMs: 0 });
+    return (await client.candles('DX-Y.NYB', { interval: '1d', range: '1y' })).bars.map((b) => b.date);
+  };
+  assert.deepEqual(await read(-18000), dates); // asked in winter
+  assert.deepEqual(await read(-14400), dates); // asked in summer
+});
+
 test('hourly bars become trading days that end at 17:00 New York', () => {
   // Monday 00:00 UTC to Wednesday 00:00 UTC in December (17:00 New York = 22:00 UTC).
   const bars = hourly(Date.UTC(2026, 11, 7, 0), Date.UTC(2026, 11, 9, 0));

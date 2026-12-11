@@ -23,6 +23,7 @@
   </div>
 
   <main>
+    <div id="news-strip" role="alert"></div>
     <section id="view-check" role="tabpanel" aria-labelledby="tab-check">
       <div id="discipline-strip"></div>
 
@@ -46,10 +47,16 @@
             <button type="button" role="radio" data-value="intraday" aria-checked="true">Intraday</button>
             <button type="button" role="radio" data-value="swing" aria-checked="false" tabindex="-1">Swing</button>
           </div>
+          <div class="seg" role="radiogroup" aria-label="How you enter" data-name="mode">
+            <button type="button" role="radio" data-value="price" aria-checked="true">At my price</button>
+            <button type="button" role="radio" data-value="sweep" aria-checked="false" tabindex="-1">After a sweep</button>
+          </div>
         </div>
+        <p class="help" id="sweep-help" hidden>Type the high or low that price has to run through. The check waits for a finished 1-hour candle to close back inside it, then takes the current price as your entry and puts the stop beyond the sweep.</p>
 
         <div class="nums">
-          <label class="field"><span class="lbl">Entry</span><input name="entry" inputmode="decimal" spellcheck="false"></label>
+          <label class="field" id="entry-field"><span class="lbl">Entry</span><input name="entry" inputmode="decimal" spellcheck="false"></label>
+          <label class="field" id="level-field" hidden><span class="lbl">Level swept</span><input name="level" inputmode="decimal" spellcheck="false"></label>
           <label class="field"><span class="lbl">Stop-loss</span><input name="stop" inputmode="decimal" spellcheck="false"></label>
           <label class="field"><span class="lbl">Target</span><input name="target" inputmode="decimal" spellcheck="false"></label>
         </div>
@@ -63,7 +70,7 @@
           <summary>Lots, setup and nights held</summary>
           <div class="nums">
             <label class="field"><span class="lbl">Lots</span><input name="lots" inputmode="decimal" placeholder="Sized for you" spellcheck="false"></label>
-            <label class="field"><span class="lbl">Setup</span><input name="setup" list="setup-list" placeholder="e.g. pullback" spellcheck="false"></label>
+            <label class="field" id="setup-field"><span class="lbl">Setup</span><input name="setup" list="setup-list" placeholder="e.g. pullback" spellcheck="false"></label>
             <label class="field" id="nights-field"><span class="lbl">Nights held</span><input name="holdNights" inputmode="numeric" spellcheck="false"></label>
           </div>
         </details>
@@ -94,6 +101,7 @@
     <option value="GBPUSD">British pound / US dollar</option>
     <option value="USDJPY">US dollar / Japanese yen</option>
     <option value="GBPJPY">British pound / Japanese yen</option>
+    <option value="US30">US 30, Dow Jones index</option>
   </datalist>
   <datalist id="setup-list">
     <option value="pullback"></option>

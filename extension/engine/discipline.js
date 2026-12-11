@@ -6,7 +6,9 @@
 // { id, symbol, side: 'long'|'short', lots, entryTime (ISO), entry, stop,
 //   target, exitTime?, exit?, pnl? (net, account currency: overrides computed),
 //   commission?, swap?, quoteToAcct? (exchange rate at entry), setup,
-//   followedPlan?: boolean, mistakes?: string[], notes?, verdictAtEntry?, scoreAtEntry? }
+//   followedPlan?: boolean (kept to the plan once in), mistakes?: string[], notes?,
+//   verdictAtEntry?, scoreAtEntry?, scoreParts?: { htf: 15, ... }, checkedAt? (ISO),
+//   followedVerdict?: boolean (took a trade the check allowed), resultR? (set on closing) }
 //
 // A trade with no exit and no pnl is open. `qty` is accepted for `lots`.
 
@@ -64,6 +66,26 @@ export function tradeR(t, config) {
   if (!(risk > 0)) return NaN;
   return tradePnl(t, config) / risk;
 }
+
+/**
+ * Did the user follow the skill? true: the check said GO or CAUTION. false: it said
+ * WAIT, NO TRADE or STOP and the trade was taken anyway. null: no check on record.
+ * A stored followedVerdict (the user's own answer) wins.
+ */
+export function followedSkill(t) {
+  if (typeof t.followedVerdict === 'boolean') return t.followedVerdict;
+  const v = String(t.verdictAtEntry || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
+  return v ? v === 'GO' || v === 'CAUTION' : null;
+}
+
+/** The score bands used in the tests and in the journal. */
+export const SCORE_BANDS = [[0, 44], [45, 64], [65, 74], [75, 100]];
+export const scoreBand = (s) => {
+  if (s == null || s === '' || !Number.isFinite(Number(s))) return null;
+  const [a, b] = SCORE_BANDS.find(([, hi]) => Number(s) <= hi) || SCORE_BANDS[3];
+  return a === 0 ? 'under 45' : b === 100 ? '75+' : `${a}-${b}`;
+};
+const BAND_ORDER = ['75+', '65-74', '45-64', 'under 45', 'unknown'];
 
 const exitDay = (t) => {
   const iso = t.exitTime || t.entryTime;
@@ -231,6 +253,12 @@ export function journalStats(journal = [], config = {}) {
   for (const x of rows) for (const m of x.t.mistakes || []) mistakes.set(m, (mistakes.get(m) || 0) + x.pnl);
   const followed = rows.filter((x) => x.t.followedPlan === true);
   const broke = rows.filter((x) => x.t.followedPlan === false);
+  // Trades the check allowed, trades taken against it, and trades it never saw.
+  const sum1 = (want) => {
+    const g = rows.filter((x) => followedSkill(x.t) === want);
+    const rs = g.map((x) => x.r).filter(Number.isFinite);
+    return { trades: g.length, winRate: g.length ? r1(100 * g.filter((x) => x.pnl > 0).length / g.length) : null, avgR: rs.length ? r2(sum(rs) / rs.length) : null, pnl: r2(sum(g.map((x) => x.pnl))) };
+  };
   const entryLocal = (t) => (t.entryTime ? zoned(Date.parse(t.entryTime), tz) : null);
   const stats = {
     currency: ccy,
@@ -254,6 +282,8 @@ export function journalStats(journal = [], config = {}) {
     byHour: group((t) => { const z = entryLocal(t); return z ? `${z.time.slice(0, 2)}:00` : null; }),
     byWeekday: group((t) => { const z = entryLocal(t); return z ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][z.weekday] : null; }),
     byVerdict: group((t) => t.verdictAtEntry),
+    byScore: group((t) => scoreBand(t.scoreAtEntry)).sort((a, b) => BAND_ORDER.indexOf(a.key) - BAND_ORDER.indexOf(b.key)),
+    skill: { followed: sum1(true), ignored: sum1(false), unchecked: sum1(null) },
     mistakes: [...mistakes.entries()].map(([k, pnl]) => ({ mistake: k, pnl: r2(pnl) })).sort((a, b) => a.pnl - b.pnl),
     planFollowed: { trades: followed.length, pnl: r2(sum(followed.map((x) => x.pnl))) },
     planBroken: { trades: broke.length, pnl: r2(sum(broke.map((x) => x.pnl))) },
@@ -284,6 +314,11 @@ function coachNotes(s) {
   }
   if (s.bySetup.length >= 2 && !s.bySetup.some((g) => g.key !== 'unknown' && g.trades >= MIN_PER_GROUP)) notes.push(`Setup comparisons start once a setup has ${MIN_PER_GROUP}+ trades; tag every trade with a setup name.`);
   if (s.mistakes.length) notes.push(`Costliest mistake: "${s.mistakes[0].mistake}" (${fmt(s.mistakes[0].pnl)}).`);
+  const { followed, ignored, unchecked } = s.skill;
+  const rOf = (g) => (g.avgR == null ? fmt(g.pnl) : `${g.avgR >= 0 ? '+' : ''}${g.avgR}R a trade`);
+  if (followed.trades && ignored.trades) notes.push(`Followed the skill: ${rOf(followed)} over ${plural(followed.trades, 'trade')}. Ignored it: ${rOf(ignored)} over ${plural(ignored.trades, 'trade')}.${Math.min(followed.trades, ignored.trades) < 30 ? ' Too few to prove anything yet.' : ''}`);
+  else if (ignored.trades) notes.push(`${plural(ignored.trades, 'trade')} taken against the verdict (${rOf(ignored)}).`);
+  if (unchecked.trades >= 5 && unchecked.trades >= s.trades / 2) notes.push(`${plural(unchecked.trades, 'trade')} had no check on record: run the check first, so the review can compare.`);
   if (s.planBroken.trades && s.planFollowed.trades) notes.push(`Plan followed: ${fmt(s.planFollowed.pnl)} over ${plural(s.planFollowed.trades, 'trade')}. Plan broken: ${fmt(s.planBroken.pnl)} over ${plural(s.planBroken.trades, 'trade')}.`);
   return notes;
 }

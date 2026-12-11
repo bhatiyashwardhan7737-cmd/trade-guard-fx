@@ -33,12 +33,14 @@ export function formatCheck(r, { color = false, verbose = false } = {}) {
     const chg = `${pct(r.dayChangePct)} today`;
     let line;
     if (!r.symbol.proxy) line = `${r.name}: ${px(r.price)} (${chg})`;
-    else if (r.brokerPrice != null) line = `${r.name}: ${px(r.brokerPrice)} on your platform (futures ${px(r.price)}, ${chg})`;
-    else line = `${r.name} futures: ${px(r.price)} (${chg}); your broker's price differs`;
+    else if (r.brokerPrice != null) line = `${r.name}: ${px(r.brokerPrice)} on your platform (${r.spec.feed || 'futures'} ${px(r.price)}, ${chg})`;
+    else line = `${r.name} ${r.spec.feed || 'futures'}: ${px(r.price)} (${chg}); your broker's price differs`;
     lines.push(c.dim(`${line} | ${r.session.label}`));
   }
   lines.push('');
   lines.push(tone(c.bold(`VERDICT: ${r.verdictLabel}`)) + ` - ${r.reason}`);
+  if (r.expires) lines.push(`Valid until ${r.expires.local} (${r.expires.why}). After that, run the check again.`);
+  if (r.trackRecord) lines.push(r.trackRecord.text);
   if (r.score != null) {
     lines.push(`Setup score: ${r.score}/100 (grade ${r.grade})`);
     lines.push(c.dim(`  ${r.components.map((x) => `${x.label} ${x.pts}/${x.max}`).join(' | ')}`));
@@ -71,6 +73,10 @@ export function formatCheck(r, { color = false, verbose = false } = {}) {
       text = `no trade | budget ${money(s.riskBudget)} | ${s.minLot} lot would risk ${risk(s.minLot)}`;
     }
     lines.push(c.bold('POSITION') + `  ${text}`);
+  }
+  if (r.sweep && !r.sweep.pending) {
+    const s = r.sweep;
+    lines.push(c.bold('SWEEP   ') + `  level ${px(s.level)} | went to ${px(s.extreme)} | 1-hour close ${px(s.close)} | entry now ${px(p.entry)}, stop ${px(p.stop)}${p.target == null ? '' : `, target ${px(p.target)}`}`);
   }
   if (r.rr) {
     const k = r.costs;
@@ -115,6 +121,24 @@ export function formatCheck(r, { color = false, verbose = false } = {}) {
   return lines.join('\n');
 }
 
+/** One block per open trade or pending order (see manage.js). */
+export function formatManage(list, { color = false } = {}) {
+  const c = makeColor(color);
+  const tone = { ACT: c.red, WAIT: c.yellow, OK: c.green };
+  const kind = { trade: 'open trade', order: 'pending order' };
+  const lines = [];
+  for (const m of list) {
+    if (lines.length) lines.push('');
+    lines.push(c.bold(`MANAGE | ${m.text}${m.trade.kind ? ` (${kind[m.trade.kind]})` : ''} | ${m.asOf.local}`));
+    lines.push(tone[m.status](c.bold(`${m.title}${/[.!]$/.test(m.title) ? '' : '.'}`)));
+    lines.push(`  ${m.detail}`);
+    for (const n of m.notes) lines.push(`  - ${n}`);
+  }
+  lines.push('');
+  lines.push(c.dim('You close trades and cancel orders yourself, on your platform. This tool never does.'));
+  return lines.join('\n');
+}
+
 export function formatMarket(b, { color = false } = {}) {
   const c = makeColor(color);
   const lines = [];
@@ -144,7 +168,7 @@ export function formatMarket(b, { color = false } = {}) {
     for (const n of b.notes) lines.push(`  - ${n}`);
   }
   if (b.errors.length) lines.push(c.dim(`Data problems: ${b.errors.join('; ')}`));
-  lines.push(c.dim('* Futures prices (COMEX gold and silver, NYMEX WTI); your broker\'s spot or CFD price differs a little. Daily candles end at 17:00 New York, as on MetaTrader.'));
+  lines.push(c.dim('* Futures prices (COMEX, NYMEX and CBOT); your broker\'s spot or CFD price differs a little. Daily candles end at 17:00 New York, as on MetaTrader.'));
   return lines.join('\n');
 }
 
@@ -166,6 +190,9 @@ export function formatStats(s) {
   const lines = [];
   lines.push(`Closed trades ${s.trades} | win rate ${s.winRate ?? '-'}% | avg win ${money(s.avgWin)} | avg loss ${money(s.avgLoss)} | payoff ${s.payoff ?? '-'}`);
   lines.push(`Net P&L ${money(s.netPnl)} | expectancy ${money(s.expectancyPerTrade)} per trade (${s.expectancyR ?? '-'}R) | profit factor ${s.profitFactor ?? '-'} | max drawdown ${money(s.maxDrawdown)} | worst losing streak ${s.worstLosingStreak}`);
+  const g = s.skill;
+  const part = (label, x) => `${label} ${x.trades ? `${x.trades} trade${x.trades === 1 ? '' : 's'}, ${x.winRate}% won, ${x.avgR == null ? '-' : `${x.avgR >= 0 ? '+' : ''}${x.avgR}`}R average, ${money(x.pnl)}` : 'no trades'}`;
+  if (g) lines.push(`${part('Followed the skill:', g.followed)} | ${part('Ignored the skill:', g.ignored)} | ${part('Not checked:', g.unchecked)}`);
   const tbl = (title, rows) => {
     if (!rows.length) return;
     lines.push(`${title}: ${rows.map((r) => `${r.key} ${r.trades}t ${r.winRate}% ${money(r.pnl)}`).join(' | ')}`);
@@ -173,6 +200,7 @@ export function formatStats(s) {
   tbl('By instrument', s.bySymbol);
   tbl('By setup', s.bySetup);
   tbl('By verdict at entry', s.byVerdict);
+  tbl('By score at entry', s.byScore);
   tbl('By hour (your time)', s.byHour);
   tbl('By weekday', s.byWeekday);
   if (s.mistakes.length) lines.push(`Mistakes by cost: ${s.mistakes.map((m) => `${m.mistake} ${money(m.pnl)}`).join(' | ')}`);

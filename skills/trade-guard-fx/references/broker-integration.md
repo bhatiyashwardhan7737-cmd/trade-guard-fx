@@ -12,13 +12,13 @@ The skill tells Claude never to place, modify or close orders; never to suggest 
 
 What to read from the platform, and where:
 
-- **Contract specification** (right-click the symbol in Market Watch, Specification): contract size, digits, minimum lot and step, swap long and short (in points), the triple-swap day, trading hours. Enter what differs from the defaults with `config set instruments.SYMBOL.KEY VALUE` (`contractSize`, `spread`, `swapLong`, `swapShort`, `digits`, `minLot`, `lotStep`, `tripleSwapDay`).
+- **Contract specification** (right-click the symbol in Market Watch, Specification): contract size, digits, minimum lot and step, swap long and short (in points), the triple-swap day, trading hours. Enter what differs from the defaults with `config set instruments.SYMBOL.KEY VALUE` (`contractSize`, `spread`, `swapLong`, `swapShort`, `digits`, `minLot`, `lotStep`, `tripleSwapDay`; for US30 also `hours` in New York time and `yahoo` for another price source).
 - **Account leverage and currency**: the account page on the broker's website, or the trade tab's header.
 - **The price for `--now`**: the bid in Market Watch, or the price line on the chart.
 - **Net P&L for the journal**: the History tab, which includes commission and swap. Pass it with `--pnl`.
 - **History export**: the History tab can save a report. The user can share that file with Claude to log past trades with `journal log`; Claude reads the file, never the account.
 
-Broker symbol names vary: `XAUUSD`, `GOLD`, `XAUUSD.m`, `EURUSDm`, `USOIL`, `WTI`, `XTIUSD`, `USOUSD`. The tool understands these and TradingView prefixes such as `OANDA:XAUUSD` or `FX:EURUSD`.
+Broker symbol names vary: `XAUUSD`, `GOLD`, `XAUUSD.m`, `EURUSDm`, `USOIL`, `WTI`, `XTIUSD`, `USOUSD`, `US30`, `DJ30`, `WS30`, `DJI30`. The tool understands these and TradingView prefixes such as `OANDA:XAUUSD` or `FX:EURUSD`.
 
 ## TradingView
 

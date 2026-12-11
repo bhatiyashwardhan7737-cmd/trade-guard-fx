@@ -10,7 +10,7 @@ const SECTIONS = [
     fields: [
       { key: 'balance', label: 'Account balance', type: 'money', min: 0, help: 'The balance your platform shows. Lot sizes and loss limits are worked out from it.' },
       { key: 'accountCurrency', label: 'Account currency', type: 'ccy', help: 'Three letters, such as USD, EUR, GBP or AED.' },
-      { key: 'leverage', label: 'Leverage', type: 'leverage', optional: true, placeholder: 'Retail limits', help: 'As your broker writes it, such as 1:30 or 1:500. Empty uses the European retail limits: 30:1 for major pairs, 20:1 for gold, 10:1 for silver and oil.' },
+      { key: 'leverage', label: 'Leverage', type: 'leverage', optional: true, placeholder: 'Retail limits', help: 'As your broker writes it, such as 1:30 or 1:500. Empty uses the European retail limits: 30:1 for major pairs, 20:1 for gold and US30, 10:1 for silver and oil.' },
       { key: 'timeZone', label: 'Your time zone', type: 'tz', optional: true, placeholder: 'This computer\'s', help: 'Such as Asia/Dubai or Europe/London. Times on every tab are shown in it.' },
       { key: 'commissionPerLot', label: 'Commission per lot', type: 'money', min: 0, help: 'Round turn, per 1.00 lot. Raw-spread accounts often charge 6 to 7; standard accounts 0.' },
       { key: 'maxMarginUsePct', label: 'Most margin one trade may use', unit: '% of balance', type: 'num', min: 1, max: 100 },
@@ -48,7 +48,9 @@ const SECTIONS = [
     title: 'Timing and news',
     fields: [
       { key: 'newsBlackoutBeforeMin', label: 'No entries before high-impact news', unit: 'min', type: 'int', min: 0, max: 240 },
-      { key: 'newsBlackoutAfterMin', label: 'and for this long after', unit: 'min', type: 'int', min: 0, max: 240 },
+      { key: 'newsBlackoutAfterMin', label: 'and for at least this long after', unit: 'min', type: 'int', min: 0, max: 240, help: 'Entries also wait until one full 1-hour candle has closed after the release, if that is longer.' },
+      { key: 'newsManageBeforeMin', label: 'Say to close open trades before high-impact news', unit: 'min ahead', type: 'int', min: 15, max: 240 },
+      { key: 'verdictExpiryMin', label: 'A verdict is valid for at most', unit: 'min', type: 'int', min: 5, max: 120, help: 'Less when a news blackout starts or the session changes first.' },
       { key: 'lateEntryNy', label: 'Warn on intraday entries after', unit: 'New York', type: 'time', help: 'New York closes the trading day at 17:00.' },
       { key: 'swingHoldNights', label: 'Nights a swing trade is held', type: 'int', min: 1, max: 60, help: 'Used for swap and for news while you hold, unless a check says otherwise.' },
       { key: 'swapMarkupPct', label: 'Broker markup in swap estimates', unit: '% a year', type: 'num', min: 0, max: 10, help: 'Only where you have not entered your broker\'s swaps below.' },
@@ -143,7 +145,7 @@ export function initSettings(app) {
     return Math.round(n * 100) / 100;
   }
 
-  /** Markets in the broker table: the seven presets, your watchlist, and any you already set. */
+  /** Markets in the broker table: the eight presets, your watchlist, and any you already set. */
   function brokerCodes(cfg) {
     return [...new Set([...E.DEFAULT_WATCHLIST, ...(cfg.watchlist || []), ...Object.keys(user().instruments || {})])];
   }
@@ -157,6 +159,14 @@ export function initSettings(app) {
     try { return E.resolveInstrument(code, {}).spread; } catch { return null; }
   };
   const roundPts = (x) => Math.round(x * 10) / 10;
+
+  // Brokers agree on little about US30, so its whole contract can be set here.
+  const HOURS = /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/;
+  const US30_FIELDS = [
+    { key: 'contractSize', label: 'Contract size', unit: 'per point, 1 lot', help: 'What 1.00 lot makes or loses when the index moves one point. Often 1, at some brokers 5 or 10.', parse: (s) => { const n = Number(cleanNum(s)); if (!(n > 0)) throw new Error('A number above 0'); return n; } },
+    { key: 'hours', label: 'Trading hours', unit: 'New York', help: 'Opening and closing time, such as 18:00-17:00 for nearly round the clock or 09:30-16:00.', parse: (s) => { const t = s.replace(/\s/g, '').replace('–', '-'); if (!HOURS.test(t)) throw new Error('Like 18:00-17:00'); const [a, b] = t.split('-'); if (a === b) throw new Error('Opening and closing time must differ'); return t; } },
+    { key: 'yahoo', label: 'Price data', unit: 'Yahoo symbol', help: 'YM=F is the Dow future, which trades almost round the clock. ^DJI is the index itself, in New York hours only.', parse: (s) => { if (!/^[\^A-Za-z0-9.=-]{1,15}$/.test(s)) throw new Error('A Yahoo Finance symbol'); return s.toUpperCase(); } },
+  ];
 
   // ---- Rendering -------------------------------------------------------------------
 
@@ -188,6 +198,13 @@ export function initSettings(app) {
     return `<details class="folded broker"${brokerOpen ? ' open' : ''}><summary>Your broker's spreads and swaps</summary>
       <p class="help">In MetaTrader, right-click the market in Market Watch and choose Specification. Spread in points, as MetaTrader shows it (30 points of gold is $0.30). Swap in points per lot per night; a minus means you pay. Empty boxes use the built-in typical spread and a swap estimated from interest rates.</p>
       <table class="broker"><thead><tr><th scope="col">Market</th><th scope="col">Spread</th><th scope="col">Swap, buy</th><th scope="col">Swap, sell</th></tr></thead><tbody>${rows}</tbody></table>
+      <h4>US30</h4>
+      <p class="help">US30 in points of 0.01: a spread of 2.5 index points is 250 here. Check all of it against your broker's specification.</p>
+      ${US30_FIELDS.map((f) => `<div class="set-row">
+        <label for="u-${f.key}"><span class="lbl">${esc(f.label)}</span><span class="help" id="u-${f.key}-h">${esc(f.help)}</span></label>
+        <span class="set-input"><input id="u-${f.key}" name="u-${f.key}" value="${(over.US30 || {})[f.key] != null ? esc(String(over.US30[f.key])) : ''}" placeholder="${esc(String(E.INSTRUMENTS.US30[f.key]))}" aria-describedby="u-${f.key}-h u-${f.key}-e" spellcheck="false" autocomplete="off"><span class="unit">${esc(f.unit)}</span></span>
+        <span class="err" id="u-${f.key}-e"></span>
+      </div>`).join('')}
     </details>`;
   }
 
@@ -284,6 +301,14 @@ export function initSettings(app) {
         if (v === '') delete o[k];
         else if (Number.isFinite(Number(v))) o[k] = Number(v);
         else { errors.push(el); el.setAttribute('aria-invalid', 'true'); }
+      }
+      if (code === 'US30') {
+        for (const f of US30_FIELDS) {
+          const el = form.elements[`u-${f.key}`];
+          const v = el.value.trim();
+          if (v === '') { delete o[f.key]; continue; }
+          try { o[f.key] = f.parse(v); } catch (e) { fail(el, `u-${f.key}-e`, e.message); }
+        }
       }
       if (Object.keys(o).length) instruments[code] = o;
       else delete instruments[code];

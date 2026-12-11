@@ -112,9 +112,13 @@ export function initJournal(app) {
           <button type="button" class="btn quiet sm" data-act="close" data-id="${esc(t.id)}">Close trade</button>
           <button type="button" class="btn link danger" data-act="delete" data-id="${esc(t.id)}">Delete</button>
         </div>`;
+      const m = app.managed.get(t.id);
+      // For ACT the strip at the top of the panel already gives the reason and the stop warning.
+      const news = m ? `<div class="trade-news n-${m.status}"><b>${esc(tidy(m.title))}.</b>${m.status === 'ACT' ? '' : ` ${esc(tidy(m.detail))}`}</div>` : '';
       return `<li class="trade">
         <div class="trade-line"><span class="trade-sym">${esc(t.symbol)}</span> ${t.side === 'short' ? 'Sold' : 'Bought'} ${lots(lotsOf(t))} lots at ${esc(px(t.symbol, t.entry))}</div>
         <div class="trade-meta">${esc(cap(meta))}. Opened ${esc(stamp(t.entryTime))}${extra ? `; ${esc(extra)}` : ''}.</div>
+        ${news}
         ${actions}
       </li>`;
     }).join('');
@@ -210,8 +214,12 @@ export function initJournal(app) {
     const plan = s.planFollowed.trades || s.planBroken.trades
       ? `<p class="plan-split">Plan followed: <b class="${s.planFollowed.pnl >= 0 ? 'up' : 'down'}">${moneySigned(s.planFollowed.pnl, c)}</b> over ${plural(s.planFollowed.trades, 'trade')}. Plan broken: <b class="${s.planBroken.pnl >= 0 ? 'up' : 'down'}">${moneySigned(s.planBroken.pnl, c)}</b> over ${plural(s.planBroken.trades, 'trade')}.</p>`
       : '';
+    const skillRows = [['Followed the skill', s.skill.followed], ['Ignored the skill', s.skill.ignored], ['Not checked', s.skill.unchecked]].filter(([, g]) => g.trades);
+    const skill = `<h4>Did you follow the check?</h4><table class="group"><thead><tr><th scope="col"></th><th scope="col" class="num">Trades</th><th scope="col" class="num">Won</th><th scope="col" class="num">Average</th><th scope="col" class="num">Result</th></tr></thead><tbody>${skillRows.map(([n, g]) => `<tr><th scope="row">${n}</th><td class="num">${g.trades}</td><td class="num">${num(g.winRate, 0)}%</td><td class="num">${g.avgR == null ? '–' : signedR(g.avgR, 2)}</td><td class="num ${g.pnl > 0 ? 'up' : g.pnl < 0 ? 'down' : ''}">${moneySigned(g.pnl, c)}</td></tr>`).join('')}</tbody></table>`;
     return `<section class="block"><h3>Review</h3>${grid}${plan}
+      ${skill}
       ${groupTable('By the verdict when you entered', s.byVerdict, (k) => VERDICT_NAMES[k] || k)}
+      ${groupTable('By score when you entered', s.byScore, (k) => (k === 'unknown' ? 'Not checked' : k))}
       ${groupTable('By setup', s.bySetup, (k) => (k === 'unknown' ? 'No setup named' : k))}
       ${groupTable('By market', s.bySymbol)}
       ${s.mistakes.length ? `<h4>What mistakes cost</h4><table class="group"><tbody>${s.mistakes.map((x) => `<tr><th scope="row">${esc(x.mistake)}</th><td class="num ${x.pnl < 0 ? 'down' : ''}">${moneySigned(x.pnl, c)}</td></tr>`).join('')}</tbody></table>` : ''}
@@ -376,16 +384,17 @@ export function initJournal(app) {
       if (mistakes.length) done.mistakes = mistakes;
       if (note) done.notes = note;
       closing = null;
-      await app.saveJournal(app.state.journal.map((x) => (x.id === t.id ? done : x)));
       const p = E.tradePnl(done, cfg());
       const r = E.tradeR(done, cfg());
+      if (isNum(r)) done.resultR = E.round(r, 2);
+      await app.saveJournal(app.state.journal.map((x) => (x.id === t.id ? done : x)));
       app.toast(`Closed ${t.symbol}: ${moneySigned(p, ccy())}${isNum(r) ? ` (${signedR(r)})` : ''}.`);
       return;
     }
 
     if (f.dataset.form === 'add') {
       const code = E.instrumentCode(f.elements.symbol.value);
-      if (!code) { bad('symbol', 'Market: use XAUUSD, XAGUSD, USOIL, EURUSD, GBPUSD, USDJPY, GBPJPY or another pair.'); return; }
+      if (!code) { bad('symbol', 'Market: use XAUUSD, XAGUSD, USOIL, US30, EURUSD, GBPUSD, USDJPY, GBPJPY or another pair.'); return; }
       const val = (n) => { const v = cleanNum(f.elements[n].value); return v === '' ? null : Number(v); };
       const size = val('lots');
       const entry = val('entry');
@@ -426,6 +435,8 @@ export function initJournal(app) {
 
   app.on('journal', render);
   app.on('config', render);
+  // The news lines change by the minute; leave a form someone is filling in alone.
+  app.on('managed', () => { if (!closing && !root.contains(document.activeElement)) render(); });
   render();
 
   return { show() { render(); } };

@@ -16,6 +16,7 @@ const HOME = process.env.TRADE_GUARD_FX_HOME || join(homedir(), '.trade-guard-fx
 const CONFIG = join(HOME, 'config.json');
 const JOURNAL = join(HOME, 'journal.json');
 const RATES = join(HOME, 'rates.json');
+const CHECKS = join(HOME, 'checks.json'); // recent verdicts, so the journal can record what the check said
 const CACHE = join(HOME, 'cache');
 
 // ---------------------------------------------------------------------------
@@ -48,6 +49,7 @@ function client() {
 // ---------------------------------------------------------------------------
 
 const color = process.stdout.isTTY && !process.env.NO_COLOR;
+process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0); throw e; }); // piped into head
 const out = (s = '') => process.stdout.write(`${s}\n`);
 const note = (s) => process.stderr.write(`${s}\n`);
 function fail(msg) { process.stderr.write(`error: ${msg}\n`); process.exit(2); }
@@ -102,9 +104,10 @@ function specOf(symbol, cfg) {
   try { return E.resolveInstrument(symbol, cfg); } catch (e) { return fail(e.message); }
 }
 
-/** The value of one pip (currencies) or of $1.00 / $0.10 (metals, oil) for one lot. */
+/** The value of one pip (currencies), one point (US30) or $1.00 / $0.10 (metals, oil) for one lot. */
 function moveUnit(spec) {
   if (spec.kind === 'fx') return { size: spec.pip, label: '1 pip' };
+  if (spec.kind === 'index') return { size: 1, label: '1 point' };
   const size = spec.code === 'XAUUSD' ? 1 : 0.1;
   return { size, label: `$${size.toFixed(2)}` };
 }
@@ -160,17 +163,35 @@ async function attachRate(t, spec, cfg) {
   else note(`No ${spec.quote} to ${acct} rate: give this trade's net P&L from your platform with --pnl.`);
 }
 
+/** Keep the last checks, newest last: { at, expiresAt, symbol, side, verdict, score, parts, entry, stop, target }. */
+function saveCheck(r) {
+  const list = readJson(CHECKS, []);
+  const row = {
+    at: iso(r.asOf.epochMs), expiresAt: iso(r.expires.at), symbol: r.symbol.code, side: r.plan.side, setup: r.plan.setup || null,
+    verdict: r.verdict, score: r.score, parts: Object.fromEntries(r.components.map((c) => [c.key, c.pts])),
+    entry: r.plan.entry ?? null, stop: r.plan.stop ?? null, target: r.plan.target ?? null,
+  };
+  writeJson(CHECKS, [...(Array.isArray(list) ? list : []), row].slice(-50));
+}
+
+/** The check that was still valid when a trade was entered (15 minutes of grace for logging it late), or null. */
+function checkFor(t) {
+  const at = Date.parse(t.entryTime);
+  const list = readJson(CHECKS, []);
+  return (Array.isArray(list) ? list : []).filter((c) => c.symbol === t.symbol && c.side === t.side && Date.parse(c.at) <= at + 60e3 && at <= Date.parse(c.expiresAt) + 15 * 60e3).pop() || null;
+}
+
 const OPTS = {
   entry: { type: 'string' }, stop: { type: 'string' }, sl: { type: 'string' }, target: { type: 'string' }, tp: { type: 'string' }, tgt: { type: 'string' },
   lots: { type: 'string' }, qty: { type: 'string' }, now: { type: 'string' }, side: { type: 'string' },
   swing: { type: 'boolean' }, intraday: { type: 'boolean' }, horizon: { type: 'string' }, nights: { type: 'string' },
-  setup: { type: 'string' }, json: { type: 'boolean' }, verbose: { type: 'boolean', short: 'v' },
+  setup: { type: 'string' }, level: { type: 'string' }, pending: { type: 'boolean' }, skill: { type: 'string' }, json: { type: 'boolean' }, verbose: { type: 'boolean', short: 'v' },
   exit: { type: 'string' }, pnl: { type: 'string' }, swap: { type: 'string' }, commission: { type: 'string' },
   time: { type: 'string' }, 'exit-time': { type: 'string' },
   followed: { type: 'string' }, mistake: { type: 'string', multiple: true }, notes: { type: 'string' },
   verdict: { type: 'string' }, score: { type: 'string' }, open: { type: 'boolean' }, days: { type: 'string' }, all: { type: 'boolean' },
   balance: { type: 'string' }, capital: { type: 'string' }, currency: { type: 'string' }, leverage: { type: 'string' }, risk: { type: 'string' }, tz: { type: 'string' },
-  symbols: { type: 'string' }, part: { type: 'string' }, out: { type: 'string' }, at: { type: 'string' },
+  symbols: { type: 'string' }, part: { type: 'string' }, locked: { type: 'boolean' }, out: { type: 'string' }, at: { type: 'string' },
   help: { type: 'boolean', short: 'h' },
 };
 
@@ -189,7 +210,15 @@ function joinNegatives(argv) {
 function planFrom(pos, v) {
   const [symbol, sideWord, ...rest] = pos;
   const named = sideOf(sideWord);
-  const nums = named ? rest : [sideWord, ...rest];
+  let nums = named ? rest : [sideWord, ...rest];
+  // A stop hunt: the level is the plan. Entry and stop come from the candle that confirms it.
+  const sweep = v.level != null || /^sweep$/i.test(String(v.setup || ''));
+  let level = need('level', v.level);
+  if (sweep) {
+    if (!named && !sideOf(v.side)) fail('A sweep needs the direction: buy (price dips below the level) or sell (price pokes above it)');
+    if (level == null && nums.length === 1) { level = need('level', nums[0]); nums = []; }
+    if (!(level > 0)) fail('A sweep needs the level that gets swept: tg check XAUUSD buy --setup sweep --level 3770 --target 3800 --now 3773');
+  }
   const entry = need('entry', v.entry ?? nums[0]);
   const stop = need('stop', v.stop ?? v.sl ?? nums[1]);
   const target = need('target', v.target ?? v.tp ?? v.tgt ?? nums[2]);
@@ -204,7 +233,8 @@ function planFrom(pos, v) {
     lots: need('lots', v.lots ?? v.qty),
     brokerPrice: need('platform price (--now)', v.now),
     holdNights: need('nights', v.nights),
-    setup: v.setup,
+    setup: sweep ? 'sweep' : v.setup,
+    level,
     horizon: v.swing ? 'swing' : v.intraday ? 'intraday' : v.horizon || 'intraday',
   };
 }
@@ -213,25 +243,31 @@ function planFrom(pos, v) {
 // Commands
 // ---------------------------------------------------------------------------
 
-const HELP = `Trade Guard FX: a pre-trade checklist and risk guard for gold, silver, US oil and currency pairs.
+const HELP = `Trade Guard FX: a pre-trade checklist and risk guard for gold, silver, US oil, US30 and currency pairs.
 It reads prices and calendars. It never places orders.
 
   tg check SYMBOL buy|sell ENTRY STOP TARGET [--swing] [--lots N] [--now PRICE] [--nights N] [--setup NAME] [--json] [-v]
-        --now is your platform's current price. Give it for gold, silver and oil: their data is futures prices.
+        --now is your platform's current price. Give it for gold, silver, oil and US30: their data is futures prices.
+  tg check SYMBOL buy|sell --setup sweep --level PRICE [--target T] [--now PRICE]
+        a stop hunt: WAIT until a closed 1-hour candle is back past the level; entry and stop come from that candle
+  tg manage [SYMBOL buy|sell ENTRY STOP [--pending]]
+        news alert for an open trade or a pending order; without a trade, every open trade in your journal
   tg analyze SYMBOL [--swing] [--now PRICE]    trends, levels, dollar backdrop, scores, reference stops, events
-  tg market                                    sessions, dollar, yields, VIX, the seven markets, this week's events
+  tg market                                    sessions, dollar, yields, VIX, your markets, this week's events
   tg scan [SYM,SYM,...] [--swing]              rank your watchlist for longs and shorts
   tg status                                    can I trade now? loss limits, losing streak, cooldown
   tg size SYMBOL --entry X --stop Y [--balance N] [--risk PCT]
   tg costs SYMBOL --lots N [--entry PRICE] [--side buy|sell] [--nights N]
   tg calendar [--days 7] [--all]               news, central banks and holidays, in your time zone
-  tg journal add SYMBOL buy|sell ENTRY STOP [TARGET] --lots N [--swing] [--setup S] [--time HH:MM] [--verdict GO --score 72]
+  tg journal add SYMBOL buy|sell ENTRY STOP [TARGET] --lots N [--swing] [--setup S] [--time HH:MM] [--verdict GO --score 72] [--skill followed|ignored]
+        the verdict, score and score parts come from your last check of that trade, if it was still valid
   tg journal close ID|last --exit X [--pnl NET] [--swap S] [--time HH:MM] [--followed yes|no] [--mistake "moved stop"]
   tg journal log SYMBOL buy|sell ENTRY STOP --lots N --exit X [--pnl NET]     a trade that is already closed
   tg journal list [--open] [--days N] | stats [--days N] | import FILE | export [FILE] | remove ID
   tg config show | init --balance N [--currency USD] [--leverage 30] [--risk 1] [--tz Asia/Dubai] [--commission 7]
-  tg config set KEY VALUE                      e.g. instruments.XAUUSD.spread 0.25, or goScore 70
+  tg config set KEY VALUE                      e.g. instruments.XAUUSD.spread 0.25, instruments.US30.hours 18:00-17:00, or goScore 70
   tg backtest [--part all|swing|intraday] [--symbols XAUUSD,EURUSD] [--out DIR]
+  tg replay [--symbols XAUUSD,US30] [--locked] [--out DIR]     the check's own verdicts over two years of prices (about 20 minutes)
   tg selftest
 
 Times: HH:MM is today in your time zone (a time later than now means yesterday).
@@ -246,6 +282,7 @@ async function cmdCheck(pos, v) {
   try { plan = E.normalizePlan(planFrom(pos, v)); } catch (e) { fail(e.message); }
   const nowMs = v.at ? parseTime(v.at, E.userZone(cfg)) : Date.now();
   const r = await E.checkTrade(client(), { plan, config: user, journal: loadJournal(), nowMs });
+  if (!v.at) saveCheck(r);
   out(v.json ? JSON.stringify(r, null, 2) : E.formatCheck(r, { color, verbose: v.verbose }));
   if (!cfg.balance) note('\nTip: set your balance so sizing and loss limits work: tg config init --balance 1000 --currency USD');
 }
@@ -267,6 +304,7 @@ async function cmdAnalyze(pos, v) {
   const sp = s.spec;
   const L = E.quickScore(s, 1, horizon, cfg);
   const S = E.quickScore(s, -1, horizon, cfg);
+  const limits = { long: E.limitFor(s, 1, horizon, cfg), short: E.limitFor(s, -1, horizon, cfg) };
   const basis = s.basis;
   const lv = (x) => (E.isNum(x) ? (basis == null ? x : x - basis) : null);
   const P = (x) => E.fmtPrice(sp, x);
@@ -309,7 +347,7 @@ async function cmdAnalyze(pos, v) {
     driver: s.driver ? { name: s.driver.label, price: s.driver.price, changePct: s.driver.changePct, trend: s.driver.trend.label, today: s.driver.biasLabel, sameDirection: s.driver.sign > 0 } : null,
     vix: s.vix || null,
     tags: s.tags,
-    scores: { long: L, short: S },
+    scores: { long: L, short: S, limits },
     referenceStops: E.isNum(atrT) && E.isNum(px) ? {
       note: 'Volatility distances for reference only. Put a real stop beyond a level that proves the idea wrong.',
       basis: horizon === 'intraday' ? '15-min ATR' : 'daily ATR',
@@ -324,7 +362,7 @@ async function cmdAnalyze(pos, v) {
 
   const sign = (x) => (x > 0 ? '+' : '');
   out(`${res.symbol} (${res.name}) ${P(px)} ${sign(res.changePct)}${res.changePct}% | ${res.asOf} | ${res.market}`);
-  if (res.terms === 'futures') out(`Prices are ${sp.proxy}. Your platform's price differs by a few ticks to a few dollars: add --now YOUR_PRICE to see every level in your terms.`);
+  if (res.terms === 'futures') out(`Prices are ${sp.proxy}. Your platform's price differs ${sp.kind === 'index' ? 'and can be more than a hundred points away' : 'by a few ticks to a few dollars'}: add --now YOUR_PRICE to see every level in your terms.`);
   else if (res.terms === 'yours') out(`Levels converted to your platform's price (${P(brokerPrice)}; futures minus yours = ${P(basis)}).`);
   out(`Trends: long-term ${res.trends.longTerm} | daily ${res.trends.daily}${res.trends.h1 ? ` | 1h ${res.trends.h1}` : ''}${res.trends.m15 ? ` | 15m ${res.trends.m15}` : ''}${res.trends.m5 ? ` | 5m ${res.trends.m5}` : ''}`);
   out(`Momentum: RSI daily ${res.momentum.rsiDaily}${res.momentum.rsi15m != null ? `, 15m ${res.momentum.rsi15m}` : ''} | ADX ${res.momentum.adx}`);
@@ -337,7 +375,9 @@ async function cmdAnalyze(pos, v) {
   out(`Swing resistance: ${lvls.swingResistance.map(P).join(', ') || '-'} | support: ${lvls.swingSupport.map(P).join(', ') || '-'}`);
   out(`Daily EMAs: 20 ${P(lvls.ema20)}, 50 ${P(lvls.ema50)}${E.isNum(lvls.ema200) ? `, 200 ${P(lvls.ema200)}` : ''} | 52-week range ${P(lvls.lo52)}-${P(lvls.hi52)}`);
   out(`Chart: ${res.tags.join(', ') || '-'}`);
-  out(`Setup score now (entry here, stop ${horizon === 'intraday' ? '1 ATR' : '1.5 ATR'}, target 2R): long ${L ? `${L.score} (${L.grade})` : '-'} | short ${S ? `${S.score} (${S.grade})` : '-'}`);
+  // The rules a score cannot lift, as in a check and a scan.
+  const held = (l) => (l ? `, ${E.VERDICTS[l.verdict].label}${l.verdict === 'CAUTION' ? ' at best' : ''}: ${l.why}` : '');
+  out(`Setup score now (entry here, stop ${horizon === 'intraday' ? '1 ATR' : '1.5 ATR'}, target 2R): long ${L ? `${L.score} (${L.grade})` : '-'}${held(limits.long)} | short ${S ? `${S.score} (${S.grade})` : '-'}${held(limits.short)}`);
   if (res.referenceStops) {
     const r = res.referenceStops;
     out(`Reference stop distances (${r.basis} ${D(r.atr)}; not advice): long ${P(r.long.atr1)} or ${P(r.long.atr1_5)} | short ${P(r.short.atr1)} or ${P(r.short.atr1_5)}`);
@@ -348,6 +388,34 @@ async function cmdAnalyze(pos, v) {
     for (const e of events) out(`  ${e.local}${e.approxTime ? ' (about)' : ''}  ${e.currency}  ${e.title} [${e.impact}]`);
   } else out(`Events in ${span}: none of high or medium impact for ${sp.code}.`);
   if (res.dataErrors.length) out(`Data: ${res.dataErrors.join('; ')}`);
+}
+
+/** What to do with an open trade or a pending order when high-impact news is near. Advice only: nothing is closed here. */
+async function cmdManage(pos, v) {
+  const user = loadConfig();
+  const cfg = E.resolveConfig(user);
+  const j = loadJournal();
+  const nowMs = v.at ? parseTime(v.at, E.userZone(cfg)) : Date.now();
+  const kind = v.pending ? 'order' : v.open ? 'trade' : null;
+  const byId = pos[0] && j.find((t) => t.id === pos[0]);
+  let trades;
+  if (byId) trades = [{ ...byId, kind: 'trade' }];
+  else if (pos[0]) {
+    const spec = specOf(pos[0], cfg);
+    const p = planFrom(pos, { ...v, setup: undefined, level: undefined });
+    if (!sideOf(pos[1]) && !sideOf(v.side) && !(p.entry > 0 && p.stop > 0)) fail('usage: tg manage SYMBOL buy|sell ENTRY STOP [--pending]');
+    trades = [{ symbol: spec.code, side: p.side, entry: p.entry, stop: p.stop, target: p.target, kind }];
+  } else {
+    trades = j.filter(E.isOpen).map((t) => ({ ...t, kind: 'trade' }));
+    if (!trades.length) return out(v.json ? '[]' : 'No open trades in your journal. For one that is not logged, or a pending order: tg manage XAUUSD sell 3790 3800 [--pending]');
+  }
+  let calendar = null;
+  try { calendar = await client().calendar(); } catch (e) { note(`  live calendar unavailable: ${e.message}`); }
+  const res = [];
+  for (const trade of trades) {
+    try { res.push(E.manageTrade({ trade, calendar, config: user, nowMs })); } catch (e) { note(`  ${trade.symbol}: ${e.message}`); }
+  }
+  return out(v.json ? JSON.stringify(res, null, 2) : E.formatManage(res, { color }));
 }
 
 async function cmdMarket(pos, v) {
@@ -363,13 +431,16 @@ async function cmdScan(pos, v) {
   const rows = await E.scanInstruments(client(), list, { horizon, config: cfg, onProgress: (k, n) => process.stderr.write(`  ${k}/${n}\r`) });
   process.stderr.write('\n');
   if (v.json) return out(JSON.stringify(rows, null, 2));
-  out(`${'MARKET'.padEnd(8)} ${'PRICE'.padStart(11)} ${'CHG%'.padStart(6)}  LONG SHORT  ${'ATR'.padStart(11)}  TRENDS / CHART`);
+  out(`${'MARKET'.padEnd(8)} ${'PRICE'.padStart(11)} ${'CHG%'.padStart(6)}  LONG  SHORT ${'ATR'.padStart(12)}  TRENDS / CHART`);
   for (const r of rows) {
     if (r.error) { out(`${r.symbol.padEnd(8)} error: ${r.error}`); continue; }
     const name = `${r.symbol}${r.proxy ? '*' : ''}`;
-    out(`${name.padEnd(8)} ${String(r.priceText).padStart(11)} ${String(r.changePct ?? '-').padStart(6)}  ${String(r.long ?? '-').padStart(4)} ${String(r.short ?? '-').padStart(5)}  ${String(r.atrText).padStart(11)}  daily ${r.dailyTrend}${r.m15Trend ? `, 15m ${r.m15Trend}` : ''}${r.tags.length ? ` | ${r.tags.slice(0, 3).join(', ')}` : ''}`);
+    const mark = (score, limit) => `${score ?? '-'}${limit ? { NO_TRADE: 'x', CAUTION: '~', WAIT: 'w' }[limit.verdict] : ' '}`;
+    out(`${name.padEnd(8)} ${String(r.priceText).padStart(11)} ${String(r.changePct ?? '-').padStart(6)}  ${mark(r.long, r.longLimit).padStart(5)} ${mark(r.short, r.shortLimit).padStart(5)}  ${String(r.atrText).padStart(11)}  daily ${r.dailyTrend}${r.m15Trend ? `, 15m ${r.m15Trend}` : ''}${r.tags.length ? ` | ${r.tags.slice(0, 3).join(', ')}` : ''}`);
   }
-  if (rows.some((r) => r.proxy)) out('* futures price (COMEX or NYMEX); your platform\'s price differs a little.');
+  const marks = new Set(rows.flatMap((r) => [r.longLimit, r.shortLimit]).filter(Boolean).map((l) => l.verdict));
+  if (marks.size) out(`Whatever the score: ${[['NO_TRADE', 'x NO TRADE (against the main trend and the dollar or yen)'], ['CAUTION', '~ CAUTION at best (against the main trend)'], ['WAIT', 'w WAIT (stretched on the 15-minute chart)']].filter(([k]) => marks.has(k)).map(([, s]) => s).join(' | ')}`);
+  if (rows.some((r) => r.proxy)) out('* futures price (COMEX, NYMEX or CBOT); your platform\'s price differs a little.');
   out(`Scores assume entry at the current price, stop ${horizon === 'swing' ? '1.5 daily ATR' : '1 ATR (15-min)'}, target 2R. Grades: A 75+, B 60+, C 45+; your GO bar is ${cfg.goScore}.`);
   out('A scan finds candidates, not trades: run tg check with your real entry, stop and target first.');
 }
@@ -436,7 +507,7 @@ async function cmdCosts(pos, v) {
   if (!(price > 0)) {
     const daily = await client().dailyBars(spec);
     price = daily.meta.price;
-    note(`Using the latest ${spec.proxy ? 'futures ' : ''}price ${E.fmtPrice(spec, price)}.`);
+    note(`Using the latest ${spec.feed ? `${spec.feed} ` : ''}price ${E.fmtPrice(spec, price)}.`);
   }
   const nights = need('nights', v.nights) ?? 0;
   const usdTo = await usdRates([spec.quote, ccy]);
@@ -455,7 +526,7 @@ async function cmdCosts(pos, v) {
   const spread = E.spreadCost(spec, lots, q2a);
   const commission = E.commissionPerLot(spec, cfg) * lots;
   if (v.json) return out(JSON.stringify({ symbol: spec.code, lots, price, accountCurrency: ccy, units: lots * spec.contractSize, moveValue: { move: unit.label, value: unit.size * spec.contractSize * lots * q2a }, margin, leverage: spec.leverage, spread, commission, nights, sides: rows }, null, 2));
-  out(`${spec.code} ${lots} lots at ${E.fmtPrice(spec, price)}: ${(lots * spec.contractSize).toLocaleString('en-US')} ${spec.unit || spec.base} | account ${ccy}`);
+  out(`${spec.code} ${lots} lots at ${E.fmtPrice(spec, price)}: ${(lots * spec.contractSize).toLocaleString('en-US')} ${spec.kind === 'index' ? 'x the index' : spec.unit || spec.base} | account ${ccy}`);
   const marginNote = !cfg.balance ? '' : margin > cfg.balance ? ` (more than your whole ${m(cfg.balance)} balance: your platform would refuse this size)` : ` (${((margin / cfg.balance) * 100).toFixed(1)}% of your balance)`;
   out(`A ${unit.label} move: ${m(unit.size * spec.contractSize * lots * q2a)} | margin ${m(margin)} at ${spec.leverage}:1${marginNote}`);
   out(`Spread (${E.fmtDistance(spec, spec.spread)} typical): ${m(spread)} a trade | commission: ${m(commission)} round turn${commission ? '' : ' (none set; raw-spread accounts: tg config init --commission 7)'}`);
@@ -517,6 +588,8 @@ async function cmdJournal(pos, v) {
   const m = (x) => E.fmtMoney(x, cfg.accountCurrency);
   const save = () => writeJson(JOURNAL, j);
   const status = () => out(E.formatStatus(E.circuitBreaker(j, { ...cfg, _usdTo: savedRates() }), { color }));
+  /** Keep the result in R on the trade itself, next to the score it was taken with. */
+  const storeR = (t) => { const r = E.isOpen(t) ? NaN : E.tradeR(t, { ...cfg, _usdTo: savedRates() }); if (Number.isFinite(r)) t.resultR = E.round(r, 2); };
   const rText = (t) => { const r = E.tradeR(t, { ...cfg, _usdTo: savedRates() }); return Number.isFinite(r) ? ` (${r >= 0 ? '+' : ''}${r.toFixed(2)}R)` : ''; };
 
   if (sub === 'add' || sub === 'log') {
@@ -543,10 +616,25 @@ async function cmdJournal(pos, v) {
       target: target > 0 ? target : null,
       horizon: v.swing ? 'swing' : 'intraday',
       setup: v.setup || null,
-      verdictAtEntry: v.verdict ? String(v.verdict).toUpperCase() : null,
+      verdictAtEntry: v.verdict ? String(v.verdict).trim().toUpperCase().replace(/[\s-]+/g, '_') : null,
       scoreAtEntry: need('score', v.score) ?? null,
+      scoreParts: null,
+      checkedAt: null,
       notes: v.notes || null,
     };
+    if (t.verdictAtEntry && !E.VERDICTS[t.verdictAtEntry]) fail('--verdict is GO, CAUTION, WAIT, NO TRADE or STOP');
+    const seen = checkFor(t);
+    if (seen && (!t.verdictAtEntry || t.verdictAtEntry === seen.verdict) && (t.scoreAtEntry == null || t.scoreAtEntry === seen.score)) {
+      t.verdictAtEntry = seen.verdict;
+      t.scoreAtEntry = seen.score;
+      t.scoreParts = seen.parts;
+      t.checkedAt = seen.at;
+      if (!t.setup && seen.setup) t.setup = seen.setup;
+    }
+    if (v.skill) {
+      if (!/^(followed|ignored|yes|no)$/i.test(v.skill)) fail('--skill is followed or ignored');
+      t.followedVerdict = /^(followed|yes)$/i.test(v.skill);
+    } else if (E.followedSkill(t) != null) t.followedVerdict = E.followedSkill(t);
     if (sub === 'log') {
       const exit = need('exit', v.exit);
       const pnl = need('pnl', v.pnl);
@@ -559,12 +647,15 @@ async function cmdJournal(pos, v) {
       if (v.followed) t.followedPlan = /^y/i.test(v.followed);
       if (v.mistake) t.mistakes = v.mistake;
     }
+    if (!t.verdictAtEntry) note('No valid check on record for this trade (a verdict counts until it expires): it is logged as "not checked". If you did check it, log it with --verdict and --score.');
     if (!t.stop) note('No stop recorded: R multiples and the open-risk limit need one.');
     await attachRate(t, spec, cfg);
+    storeR(t);
     j.push(t);
     save();
     const P = (x) => E.fmtPrice(spec, x);
     out(`${sub === 'add' ? 'Opened' : 'Logged'} ${t.id}: ${t.side} ${t.lots} lots ${t.symbol} at ${P(t.entry)}${t.stop ? `, stop ${P(t.stop)}` : ''}${t.exit != null || t.pnl != null ? `, closed: net ${m(E.tradePnl(t, cfg))}${rText(t)}` : ''}`);
+    if (t.verdictAtEntry) out(`Check at entry: ${E.VERDICTS[t.verdictAtEntry].label}${t.scoreAtEntry == null ? '' : `, score ${t.scoreAtEntry}`}. Recorded as ${t.followedVerdict ? 'following' : 'ignoring'} the skill.`);
     status();
     return;
   }
@@ -588,6 +679,8 @@ async function cmdJournal(pos, v) {
     let spec = null;
     try { spec = E.resolveInstrument(t.symbol, cfg); } catch { /* unknown symbol: P&L needs --pnl */ }
     if (spec && pnl == null) await attachRate(t, spec, cfg);
+    if (v.skill) t.followedVerdict = /^(followed|yes)$/i.test(v.skill);
+    storeR(t);
     save();
     out(`Closed ${t.id} ${t.symbol} ${t.side} ${t.lots ?? t.qty} lots: net ${m(E.tradePnl(t, cfg))}${rText(t)}${pnl == null ? ' (estimate: --pnl with your platform\'s figure is exact)' : ''}`);
     status();
@@ -693,7 +786,11 @@ function checkSetting(path, val, text) {
     if (top === 'riskPerTradePct' && !(val > 0 && val <= 10)) fail('riskPerTradePct is the percent of your balance one trade may lose: more than 0 and at most 10, e.g. 1');
     return val;
   }
-  const textFields = ['name', 'yahoo', 'kind', 'quote', 'base', 'unit'];
+  if (top === 'instruments' && sub.length === 2 && sub[1] === 'hours') {
+    if (!E.dailyHours({ hours: String(val) })) fail(`${key} is the trading day in New York time, such as 18:00-17:00 or 09:30-16:00`);
+    return String(val);
+  }
+  const textFields = ['name', 'yahoo', 'proxy', 'kind', 'quote', 'base', 'unit'];
   if ((top === 'policyRates' && sub.length === 1) || (top === 'instruments' && sub.length >= 2 && !textFields.includes(sub[sub.length - 1]))) {
     if (typeof val !== 'number' || !Number.isFinite(val)) fail(`${key} takes a number`);
   }
@@ -782,13 +879,18 @@ async function cmdBacktest(pos, v) {
   await bt.run({ part, symbols: v.symbols || pos[0], out: v.out, json: v.json, home: HOME });
 }
 
+async function cmdReplay(pos, v) {
+  const { run } = await import('./replay.mjs');
+  await run({ symbols: v.symbols || pos[0], locked: !!v.locked, out: v.out, json: v.json, home: HOME });
+}
+
 // ---------------------------------------------------------------------------
 
 const [cmd, ...rest] = process.argv.slice(2);
 const { values: v, positionals: pos } = parseArgs({ args: joinNegatives(rest), options: OPTS, allowPositionals: true, strict: false });
 const table = {
-  check: cmdCheck, analyze: cmdAnalyze, analyse: cmdAnalyze, market: cmdMarket, scan: cmdScan, status: cmdStatus,
-  size: cmdSize, costs: cmdCosts, calendar: cmdCalendar, journal: cmdJournal, config: cmdConfig, selftest: cmdSelftest, backtest: cmdBacktest,
+  check: cmdCheck, manage: cmdManage, analyze: cmdAnalyze, analyse: cmdAnalyze, market: cmdMarket, scan: cmdScan, status: cmdStatus,
+  size: cmdSize, costs: cmdCosts, calendar: cmdCalendar, journal: cmdJournal, config: cmdConfig, selftest: cmdSelftest, backtest: cmdBacktest, replay: cmdReplay,
 };
 if (!cmd || cmd.startsWith('-') || cmd === 'help' || v.help || !table[cmd]) {
   out(HELP);

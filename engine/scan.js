@@ -1,12 +1,24 @@
 // Rank instruments by how well each lines up right now, for longs and shorts,
-// without a trade plan. Uses the same score as the gate.
+// without a trade plan. Uses the same score as the gate, and names the rule that
+// would hold a trade back whatever its score.
 
-import { gatherContext, buildSnapshot, quickScore } from './gate.js';
+import { gatherContext, buildSnapshot, quickScore, againstTrend } from './gate.js';
+import { resolveConfig } from './config.js';
 import { fmtDistance, fmtPrice } from './instruments.js';
 import { round } from './analysis.js';
 
+/** The limit the gate would put on a trade in this direction now, or null. */
+export function limitFor(snap, dir, horizon, cfg) {
+  const a = againstTrend(snap, dir, horizon);
+  if (a && a.driver) return { verdict: 'NO_TRADE', why: `against the ${a.which} trend and the ${a.driver.name}` };
+  const m = horizon === 'intraday' ? snap.m15 : null;
+  if (m && m.atr > 0 && (dir * (snap.price - m.ema21)) / m.atr >= cfg.stretchWaitAtr) return { verdict: 'WAIT', why: 'stretched on the 15-minute chart' };
+  return a ? { verdict: 'CAUTION', why: `against the ${a.which} trend` } : null;
+}
+
 export async function scanInstruments(client, codes, { horizon = 'intraday', config = {}, nowMs = Date.now(), onProgress } = {}) {
   const rows = [];
+  const cfg = resolveConfig(config);
   let k = 0;
   for (const code of codes) {
     k++;
@@ -31,6 +43,8 @@ export async function scanInstruments(client, codes, { horizon = 'intraday', con
         driver: snap.driver ? `${snap.driver.label} ${snap.driver.trend.label}` : null,
         long: L ? L.score : null,
         short: S ? S.score : null,
+        longLimit: limitFor(snap, 1, horizon, cfg),
+        shortLimit: limitFor(snap, -1, horizon, cfg),
         rsi: round(horizon === 'intraday' && snap.m15 ? snap.m15.rsi : snap.daily.rsi, 0),
         tags: snap.tags,
       });
@@ -39,6 +53,8 @@ export async function scanInstruments(client, codes, { horizon = 'intraday', con
     }
     if (onProgress) onProgress(k, codes.length);
   }
-  const best = (r) => Math.max(r.long ?? -1, r.short ?? -1);
+  // A side the gate would refuse does not lift a market up the list.
+  const side = (score, limit) => (limit && limit.verdict === 'NO_TRADE' ? -1 : score ?? -1);
+  const best = (r) => Math.max(side(r.long, r.longLimit), side(r.short, r.shortLimit));
   return rows.sort((a, b) => best(b) - best(a));
 }

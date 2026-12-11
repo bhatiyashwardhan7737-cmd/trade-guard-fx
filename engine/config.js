@@ -25,7 +25,13 @@ export const DEFAULT_CONFIG = {
   spreadWarnPctOfStop: 10, // warn when the spread is this share of the stop distance
   spreadBlockPctOfStop: 25, // block when it is this large (the stop sits inside the noise of the spread)
   newsBlackoutBeforeMin: 30, // WAIT this long before a high-impact release
-  newsBlackoutAfterMin: 15, // and this long after it
+  newsBlackoutAfterMin: 15, // and at least this long after it: entries also wait for one full 1-hour candle
+  newsManageBeforeMin: 60, // `manage` says "close this trade or cancel this order" from this long before it
+  verdictExpiryMin: 30, // every verdict expires after this long, or sooner (news blackout, session end)
+  stretchWaitAtr: 3, // WAIT when price is this far (15-min ATR) from its 15-minute average, in the trade's direction
+  sweepBreakAtr: 1, // stop hunts: a 1-hour close further than this past the level is a real break (NO TRADE)
+  sweepMaxAgeHours: 3, // stop hunts: a confirmation older than this many clock hours is too late to enter on
+  sweepStopBufferAtr: 0.1, // stop hunts: the stop goes this far beyond the sweep's low or high (1-hour ATR)
   lateEntryNy: '15:00', // intraday entries after this New York time get a warning (the NY close is 17:00)
   swingHoldNights: 5, // nights a swing trade is assumed to be held, for swap and events
 
@@ -56,7 +62,7 @@ export function normalizePlan(p) {
   const plan = { ...p };
   if (!plan.symbol) throw new Error('Which instrument? e.g. XAUUSD, EURUSD or USOIL');
   const code = instrumentCode(plan.symbol);
-  if (!code) throw new Error(`Unknown instrument "${plan.symbol}". Use XAUUSD, XAGUSD, USOIL, EURUSD, GBPUSD, USDJPY or GBPJPY.`);
+  if (!code) throw new Error(`Unknown instrument "${plan.symbol}". Use XAUUSD, XAGUSD, USOIL, US30, EURUSD, GBPUSD, USDJPY or GBPJPY.`);
   plan.input = plan.symbol;
   plan.symbol = code;
   const s = String(plan.side || 'long').toLowerCase();
@@ -66,12 +72,20 @@ export function normalizePlan(p) {
   plan.horizon = ['swing', 'position', 'multiday', 'multi-day', 'overnight'].includes(h) ? 'swing' : 'intraday';
   if (plan.lots == null && plan.qty != null) plan.lots = plan.qty;
   if (plan.brokerPrice == null && plan.now != null) plan.brokerPrice = plan.now;
-  for (const k of ['entry', 'stop', 'target', 'lots', 'brokerPrice', 'holdNights']) {
+  for (const k of ['entry', 'stop', 'target', 'lots', 'brokerPrice', 'holdNights', 'level']) {
     if (plan[k] === '' || plan[k] == null) delete plan[k];
     else plan[k] = Number(plan[k]);
   }
   delete plan.qty;
   delete plan.now;
+  // A stop hunt (setup "sweep") is planned around a level; the entry is the price
+  // once a 1-hour candle has confirmed it.
+  if (plan.level != null && !plan.setup) plan.setup = 'sweep';
+  if (String(plan.setup || '').trim().toLowerCase() === 'sweep') {
+    plan.setup = 'sweep';
+    if (!(plan.level > 0)) throw new Error('A sweep needs the level that was swept, e.g. --level 3770');
+    if (!(plan.entry > 0)) plan.entry = plan.level;
+  }
   if (!(plan.entry > 0)) throw new Error('Entry price is required');
   if (plan.lots != null && !(plan.lots > 0)) delete plan.lots;
   return plan;

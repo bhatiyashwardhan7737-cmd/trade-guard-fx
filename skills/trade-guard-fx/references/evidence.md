@@ -25,10 +25,13 @@ Use these when the user expects high accuracy, quick profits, or wants to raise 
 
 ## This project's own test
 
-The backtest in `backtest-results.md` reached the same conclusion on recent data for these seven markets: after spread, slippage and swap, no rule tested had an average result per trade that stood clear of zero, random entries did about as well as the rules on swing trades, and random intraday trading lost about 0.09R a trade, which is roughly what it costs to trade.
+`backtest-results.md` has two tests on these eight markets, after spread and slippage, and both agree with the research above.
+
+- **The check's own verdicts**, on prices set aside for the test (June to December 2026): GO at 1:1 won 43.4% of 431 trades at 14:00-17:00 UTC and 47.0% of 968 over the whole London and New York day. Both lost money on average. The goal was 60% or more at a profit, and it was not reached.
+- **Common setups**, 2024 to 2026: none had a proven edge. Random entries did as well as the rules on swing trades, and random day trading lost 0.08R a trade, which is roughly what it costs to trade.
 
 ## How to use this with the user
 
-- "Will this get me 60-70% accuracy?" Win rate is a choice of target; the average result after costs is what counts, and the evidence says that for most traders it is negative. The checklist's job is to make each loss small and each trade deliberate.
+- "Will this get me 60-70% accuracy?" No. GO verdicts won 43-47% at 1:1 in the test and lost money. A higher win rate is easy to get by moving the target closer, and it still loses money: the average result after costs is what counts. The checklist's job is to make each loss small and each trade deliberate.
 - "Can I risk more to grow a small account faster?" Larger risk raises the chance of ruin faster than it raises the expected gain, and the leverage evidence points the same way.
 - "Should I trade for a living?" The day-trading studies above are the honest answer.

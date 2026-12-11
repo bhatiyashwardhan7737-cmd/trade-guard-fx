@@ -8,6 +8,7 @@ import { initCheck } from './views/check.js';
 import { initMarket } from './views/market.js';
 import { initJournal } from './views/journal.js';
 import { initSettings } from './views/settings.js';
+import { esc, tidy } from './lib/format.js';
 
 const DEFAULT_PREFS = { theme: 'system', autoRecheck: true, followTab: false };
 
@@ -26,6 +27,8 @@ const app = {
   breaker() { return E.circuitBreaker(this.state.journal, this.cfg(), this.now()); },
   /** Whether the currency market as a whole is open (weekend, holidays, rollover). */
   session() { return E.marketState(this.now(), {}, this.cfg().extraHolidays); },
+  /** What to do with each open trade around high-impact news, by trade id. Filled by watchNews(). */
+  managed: new Map(),
 
   async saveConfig(config) {
     this.state.config = config;
@@ -126,6 +129,38 @@ function tick() {
 }
 
 // ---------------------------------------------------------------------------
+// Open trades around high-impact news. A check only covers new trades; this says
+// when to close the one you already have. It shows on every tab, and only while
+// the panel is open. It never closes anything.
+// ---------------------------------------------------------------------------
+
+const CALENDAR_RETRY_MS = 10 * 60000;
+let calendar = null;
+let calendarTriedAt = -Infinity;
+let saidAlert = '';
+
+async function watchNews() {
+  const open = app.state.journal.filter(E.isOpen);
+  if (open.length && (calendar || Date.now() - calendarTriedAt > CALENDAR_RETRY_MS)) {
+    calendarTriedAt = Date.now();
+    // Without the feed the built-in dates (central banks, jobs, oil stocks) still count.
+    try { calendar = await app.client.calendar(); } catch { calendar = null; }
+  }
+  const was = JSON.stringify([...app.managed.values()].map((m) => m.title));
+  app.managed = new Map();
+  for (const t of open) {
+    try { app.managed.set(t.id, E.manageTrade({ trade: { ...t, kind: 'trade' }, calendar, config: app.state.config, nowMs: app.now() })); } catch { /* a market this version does not know */ }
+  }
+  const acts = [...app.managed.values()].filter((m) => m.status === 'ACT').sort((a, b) => a.deadline.at - b.deadline.at);
+  const strip = document.getElementById('news-strip');
+  strip.innerHTML = acts.map((m) => `<div class="strip red"><b>${esc(tidy(m.title))}.</b> ${esc(tidy(m.text))}. ${esc(tidy(m.detail))} ${esc(tidy(m.notes[0] || ''))}</div>`).join('');
+  const say = acts.map((m) => `${m.title}. ${m.text}.`).join(' ');
+  if (say && say !== saidAlert) app.announce(say);
+  saidAlert = say;
+  if (JSON.stringify([...app.managed.values()].map((m) => m.title)) !== was) app.emit('managed');
+}
+
+// ---------------------------------------------------------------------------
 // Tabs
 // ---------------------------------------------------------------------------
 
@@ -187,6 +222,10 @@ async function start() {
   app.views.journal = initJournal(app);
   app.views.settings = initSettings(app);
   app.on('config', tick);
+  app.on('config', watchNews);
+  app.on('journal', watchNews);
+  watchNews();
+  setInterval(watchNews, 30000);
 
   // Another copy of the panel (another window) changed the data.
   if (P.inExtension) {

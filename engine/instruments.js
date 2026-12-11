@@ -3,17 +3,17 @@
 // overridden per instrument in the config:
 //   { "instruments": { "XAUUSD": { "contractSize": 100, "spread": 0.25, "swapLong": -52.1 } } }
 //
-// Prices come from Yahoo Finance. Spot gold, silver and oil are not available
+// Prices come from Yahoo Finance. Spot gold, silver, oil and US30 are not available
 // there, so those use the front-month futures as a proxy (see `proxy`): trends,
 // volatility and momentum carry over, but the price level differs from your
 // broker's by a "basis" of a few dollars. Give your platform's current price
 // (plan.brokerPrice) and the levels are shifted into your broker's terms.
 
-export const SPECS_AS_OF = '2026-12-08';
+export const SPECS_AS_OF = '2026-12-11';
 
 // Retail leverage caps under ESMA/FCA rules (2018 product intervention, now in
 // national rules). Brokers outside Europe often allow far more; set yours.
-export const LEVERAGE_DEFAULTS = { fxMajor: 30, fxMinor: 20, gold: 20, commodity: 10 };
+export const LEVERAGE_DEFAULTS = { fxMajor: 30, fxMinor: 20, gold: 20, index: 20, commodity: 10 };
 
 // Approximate central bank policy rates (% a year). Used only to estimate swap
 // when you have not entered your broker's swap rates. USD from the FOMC
@@ -72,9 +72,23 @@ export const INSTRUMENTS = {
     driver: { symbol: 'USDJPY', sign: 1 },
     aliases: ['GBPJPY', 'GBPJPYX', 'GEPPY', 'GUPPY'],
   },
+  US30: {
+    // Brokers differ more on index CFDs than on anything else here, so treat every
+    // number as a starting point. Contract size, smallest trade, tick and triple-swap
+    // day are from IC Markets' index product sheet (Nov 2026). The spread is an
+    // estimate for a standard account: IC Markets shows 1.4 points on average
+    // (ic.com, December 2026). `hours` are New York time.
+    code: 'US30', name: 'Wall Street 30 (Dow Jones)', kind: 'index', base: 'US30', quote: 'USD',
+    yahoo: 'YM=F', proxy: 'CBOT E-mini Dow futures (front month)',
+    contractSize: 1, unit: 'index', digits: 2, pip: 1, spread: 2.5, leverageClass: 'index', tripleSwapDay: 5,
+    minLot: 0.1, lotStep: 0.1, hours: '18:00-17:00', dailyBreak: true,
+    // No dollar driver: in the replay it moved the average by under 0.1R, and not always up.
+    driver: null,
+    aliases: ['US30', 'DJ30', 'DJI30', 'WS30', 'USA30', 'WALLSTREET', 'WALLSTREET30', 'DOW', 'DOW30', 'DOWJONES', 'DOWJONES30', 'DJI', 'DJIA', 'YM', 'YM1', 'YMF', 'MYM', 'USA30IDXUSD'],
+  },
 };
 
-export const DEFAULT_WATCHLIST = ['XAUUSD', 'XAGUSD', 'USOIL', 'EURUSD', 'GBPUSD', 'USDJPY', 'GBPJPY'];
+export const DEFAULT_WATCHLIST = ['XAUUSD', 'XAGUSD', 'USOIL', 'EURUSD', 'GBPUSD', 'USDJPY', 'GBPJPY', 'US30'];
 
 /** Market references used by the brief and the score (not tradable here). */
 export const MARKET_SYMBOLS = {
@@ -132,13 +146,17 @@ export function instrumentCode(input) {
  */
 export function resolveInstrument(input, config = {}) {
   const code = instrumentCode(input);
-  if (!code) throw new Error(`Unknown instrument "${input}". Use XAUUSD, XAGUSD, USOIL, EURUSD, GBPUSD, USDJPY, GBPJPY or another currency pair like AUDUSD.`);
+  if (!code) throw new Error(`Unknown instrument "${input}". Use XAUUSD, XAGUSD, USOIL, US30, EURUSD, GBPUSD, USDJPY, GBPJPY or another currency pair like AUDUSD.`);
   const base = INSTRUMENTS[code] || genericPair(code.slice(0, 3), code.slice(3, 6));
   const over = (config.instruments && config.instruments[code]) || {};
   const spec = { ...base, ...over, code };
+  // Another data source than the built-in one: do not describe it as the built-in one.
+  if (over.yahoo && over.yahoo !== base.yahoo && over.proxy === undefined && base.proxy) spec.proxy = `Yahoo Finance ${over.yahoo}`;
+  // What to call those prices in a line of text.
+  spec.feed = spec.proxy ? (/futures/i.test(spec.proxy) ? 'futures' : 'data feed') : null;
   spec.leverage = leverageFor(spec, config.leverage);
-  spec.minLot = Number(over.minLot ?? config.minLot ?? 0.01);
-  spec.lotStep = Number(over.lotStep ?? config.lotStep ?? 0.01);
+  spec.minLot = Number(over.minLot ?? config.minLot ?? base.minLot ?? 0.01);
+  spec.lotStep = Number(over.lotStep ?? config.lotStep ?? base.lotStep ?? 0.01);
   spec.maxLots = Number(over.maxLots ?? 100);
   spec.input = input;
   return spec;
@@ -160,7 +178,7 @@ export function priceDigits(spec) {
   return spec.digits ?? 5;
 }
 
-/** A price distance in the units traders use: pips for currencies, dollars otherwise. */
+/** A price distance in the units traders use: pips for currencies, points for an index, dollars otherwise. */
 export function fmtDistance(spec, d) {
   if (d == null || Number.isNaN(d)) return '-';
   const a = Math.abs(d);
@@ -168,6 +186,7 @@ export function fmtDistance(spec, d) {
     const pips = a / spec.pip;
     return `${pips >= 100 ? Math.round(pips) : Math.round(pips * 10) / 10} pips`;
   }
+  if (spec.kind === 'index') return `${a >= 100 ? Math.round(a).toLocaleString('en-US') : Math.round(a * 10) / 10} points`;
   return `$${a.toFixed(spec.digits >= 3 ? 3 : 2)}`;
 }
 
@@ -180,8 +199,10 @@ export function fmtPrice(spec, p) {
 /**
  * Currency exposure of a position, for correlation checks.
  * Long EURUSD = +EUR, -USD. Long XAUUSD = +XAU, -USD. Long USOIL = +WTI, -USD.
+ * An index is a bet on shares, not on the dollar it is priced in: long US30 = +US30.
  */
 export function exposures(spec, side) {
   const dir = side === 'short' ? -1 : 1;
+  if (spec.kind === 'index') return { [spec.base]: dir };
   return { [spec.base]: dir, [spec.quote]: -dir };
 }

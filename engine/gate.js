@@ -3,8 +3,10 @@
 //
 //   STOP      discipline breaker tripped: no new trades for now
 //   NO_TRADE  this trade breaks a hard rule, or the setup is low quality
-//   WAIT      not yet: market closed, rollover, news, cooldown, or price not at your entry
-//   CAUTION   allowed, but the score is below your GO bar or there are several warnings: half size suggested
+//   WAIT      not yet: market closed, rollover, news, cooldown, price not at your entry or
+//             stretched, or a stop hunt that no closed 1-hour candle has confirmed
+//   CAUTION   allowed, but the score is below your GO bar, the trade goes against the main
+//             trend, a level is in the way, or there are several warnings: half size suggested
 //   GO        every check passed and the setup scores well
 //
 // The verdict applies the user's own rules to live data. It is not advice.
@@ -12,7 +14,7 @@
 import { resolveInstrument, fmtDistance, fmtPrice, exposures, SPECS_AS_OF, MARKET_SYMBOLS } from './instruments.js';
 import {
   marketState, fxDate, fxDayStart, zoned, zonedEpoch, NY, toMinutes, localStamp, userZone, shortDate, addDays,
-  tradingPhase, PHASE_LABELS, rolloversAfter, HOLIDAYS_COMPLETE_THROUGH,
+  tradingPhase, PHASE_LABELS, rolloversAfter, HOLIDAYS_COMPLETE_THROUGH, nextSessionEdge, fullHourAfter,
 } from './clock.js';
 import { eventsBetween, impactFor, liveCoverage, groupEvents, CENTRAL_BANKS_THROUGH } from './calendar.js';
 import {
@@ -24,8 +26,19 @@ import { conversion, tradeCosts, fmtMoney } from './costs.js';
 import { positionLots, rewardRisk, riskForLots, marginPerLot } from './risk.js';
 import { circuitBreaker, isOpen, tradeRisk } from './discipline.js';
 import { resolveConfig, normalizePlan } from './config.js';
+import { completedHours, sweepState } from './sweep.js';
+import { trackRecordFor } from './track-record.js';
 
 export const RULES_AS_OF = SPECS_AS_OF;
+
+/**
+ * The rules added in version 1.1, always on. Only the replay test (scripts/replay.mjs)
+ * switches them off, to measure each one on its own. They are not settings.
+ *   trend:   against the main trend is CAUTION at best; with the dollar or yen against it too, NO TRADE
+ *   stretch: 3 ATR from the 15-minute average is WAIT; no momentum points past RSI 75/25; a level under 1R away is CAUTION at best
+ *   news:    after high-impact news, entries wait for one full 1-hour candle
+ */
+export const RULES = Object.freeze({ trend: true, stretch: true, news: true });
 
 export const VERDICTS = {
   STOP: { label: 'STOP', title: 'Stop: no new trades', rank: 5 },
@@ -63,7 +76,7 @@ export async function gatherContext(client, rawPlan, nowMs = Date.now(), userCon
   };
   // Sequential on purpose: the client paces requests and later calls hit the cache.
   const daily = await get(`${spec.code} daily`, () => client.dailyBars(spec));
-  const intra = intraday ? await get(`${spec.code} 5-min`, () => client.candles(spec, { interval: '5m', range: '5d' })) : null;
+  const intra = intraday || plan.setup === 'sweep' ? await get(`${spec.code} 5-min`, () => client.candles(spec, { interval: '5m', range: '5d' })) : null;
   let driver = null;
   if (spec.driver) {
     // The dollar index has real daily closes on Yahoo; USDJPY's are rebuilt from hourly bars.
@@ -119,8 +132,11 @@ export function buildSnapshot(ctx) {
     const m15 = intradayIndicators(resampleIntraday(st, 15));
     const k = m15.n - 1;
     snap.m15 = { trend: intradayTrendAt(m15, k), rsi: m15.rsi[k], atr: m15.atr[k], ema21: m15.ema21[k] };
-    const h1 = intradayIndicators(resampleIntraday(st, 60));
+    const hours = resampleIntraday(st, 60);
+    const h1 = intradayIndicators(hours);
     snap.h1 = { trend: intradayTrendAt(h1, h1.n - 1), atr: h1.atr[h1.n - 1] };
+    // For stop hunts: the 1-hour candles with their ATR, and how far the data reaches.
+    snap.hours = { bars: hours, atr: h1.atr, time: ctx.intra.meta.time ? ctx.intra.meta.time * 1000 : nowMs };
     const m5 = intradayIndicators(st);
     snap.m5 = { trend: intradayTrendAt(m5, m5.n - 1), atr: m5.atr[m5.n - 1] };
   }
@@ -150,7 +166,7 @@ export function buildSnapshot(ctx) {
  *       driverToday|null, driverLabel, rsi, timing (0-10), timingLabel,
  *       dayOpenSide|null, stretchAtr, roomR, rrNet, stopAtr, spreadShare }
  */
-export function scoreSetup(f) {
+export function scoreSetup(f, rules = RULES) {
   const comps = [];
   const intraday = f.horizon === 'intraday';
   const add = (key, label, pts, max, detail) => comps.push({ key, label, pts: Math.max(0, Math.round(pts)), max, detail });
@@ -171,6 +187,7 @@ export function scoreSetup(f) {
   const r = isNum(f.rsi) ? (dir === 1 ? f.rsi : 100 - f.rsi) : NaN;
   let mPts = 5;
   if (isNum(r)) mPts = r >= 50 && r <= 70 ? 10 : r > 70 && r <= 78 ? 6 : r >= 40 && r < 50 ? 5 : r > 78 ? 2 : 0;
+  if (rules.stretch && r > 75) mPts = 0; // above 75 for a buy, below 25 for a sell: the move is late, no credit
   add('momentum', 'Momentum (RSI)', mPts, 10, isNum(f.rsi) ? `RSI ${f.rsi.toFixed(0)}` : 'n/a');
 
   add('timing', intraday ? 'Session' : 'Volatility', isNum(f.timing) ? f.timing : 5, 10, f.timingLabel || '');
@@ -273,11 +290,92 @@ export function roomToLevel(snap, plan, risk, basis = 0) {
   return { roomR: Math.abs(ahead[0] - ref) / risk, level: ahead[0] - basis };
 }
 
+/**
+ * Is a trade against the main trend? Null when it is not. Otherwise which trend,
+ * and whether the dollar (or yen) is against the trade too. The main trend is the
+ * daily one for a day trade; a swing trade answers to the long-term and the daily trend.
+ */
+export function againstTrend(snap, dir, horizon) {
+  if (!snap || !snap.daily) return null;
+  const intraday = horizon === 'intraday';
+  const trends = intraday
+    ? [['daily', snap.daily.medium]]
+    : [['long-term', snap.daily.longTerm], ['daily', snap.daily.medium]];
+  const hit = trends.find(([, t]) => t && t.state * dir < 0);
+  if (!hit) return null;
+  const dv = snap.driver;
+  const name = dv && dv.symbol !== 'DXY' ? 'yen' : 'dollar';
+  let driver = null;
+  if (dv) {
+    // Against you by its daily trend, or by the trend and today's move together (as the score reads it).
+    const daily = dv.sign * dv.trend.state * dir;
+    const mix = intraday ? 0.4 * daily + 0.6 * dv.sign * dv.bias * dir : daily;
+    if (daily < 0 || mix <= -0.5) driver = { name, label: dv.label, trend: dv.trend.label, changePct: dv.changePct };
+  }
+  return { which: hit[0], label: hit[1].label, driver };
+}
+
+/**
+ * A stop hunt at the user's level, read from closed 1-hour candles only
+ * (see sweep.js). Prices come back in the user's platform terms.
+ */
+function readSweep(snap, plan, cfg, nowMs) {
+  const base = { level: plan.level, nextCloseAt: fullHourAfter(nowMs) - 3600e3, dataReadyAt: null };
+  if (base.nextCloseAt <= nowMs) base.nextCloseAt += 3600e3;
+  if (!snap || !snap.hours) return { ...base, state: 'no-data' };
+  if (snap.basis == null) return { ...base, state: 'no-price' };
+  const { bars, atr } = snap.hours;
+  const time = snap.hours.time ?? nowMs;
+  const done = completedHours(bars, nowMs, time);
+  const s = sweepState({
+    hours: bars, level: plan.level + snap.basis, dir: plan.direction, atr: atr[done.length - 1], nowMs, dataMs: time,
+    breakAtr: cfg.sweepBreakAtr, maxAgeHours: cfg.sweepMaxAgeHours,
+  });
+  const mine = (x) => (isNum(x) ? x - snap.basis : x);
+  return { ...s, level: plan.level, extreme: mine(s.extreme), close: mine(s.close) };
+}
+
+/** The words for each stage of a stop hunt. */
+function sweepText({ sweep, spec, cfg, dir, px, dist, at }) {
+  const lvl = px(sweep.level);
+  const [past, back, tip] = dir === 1 ? ['below', 'above', 'low'] : ['above', 'below', 'high'];
+  const close = at(sweep.nextCloseAt);
+  const next = `${sweep.dataReadyAt ? `The last 1-hour candle is still loading (its data arrives by about ${at(sweep.dataReadyAt)}); the next one closes at ${close}.` : `The next 1-hour candle closes at ${close}.`} Run the check again then: an open candle never counts.`;
+  const say = (title, detail = '', hint = next) => ({ title, detail, next: hint, tip });
+  switch (sweep.state) {
+    case 'confirmed': return say(`Sweep of ${lvl} confirmed: the 1-hour candle that closed at ${at(sweep.confirmedAt)} is back ${back} it`);
+    case 'broken': return say(`A 1-hour candle closed ${sweep.pastAtr.toFixed(1)} ATR ${past} ${lvl}: a real break, not a stop hunt`, `The limit is ${cfg.sweepBreakAtr} ATR (${dist(cfg.sweepBreakAtr * sweep.atr)}). The level did not hold.`, null);
+    case 'untouched': return sweep.throughNow
+      ? say(`Price is ${past} ${lvl}, but that 1-hour candle is still open`, `It has to close back ${back} the level.`)
+      : say(`No sweep yet: price has not traded ${past} ${lvl} in the last 24 hours`, `A ${dir === 1 ? 'buy' : 'sell'} needs price to trade ${past} the level, then a 1-hour candle that closes back ${back} it.`);
+    case 'waiting': return sweep.retaken
+      ? say(`Price has gone past the sweep's ${tip} again: the earlier confirmation no longer counts`, `It needs a new 1-hour close back ${back} ${lvl}.`)
+      : say(`Not confirmed: the last 1-hour candle closed at ${px(sweep.close)}, ${past} ${lvl}`, `It has to close back ${back} the level. A close more than ${cfg.sweepBreakAtr} ATR past it would be a real break.`);
+    case 'late': return say(`The sweep of ${lvl} was confirmed at ${at(sweep.confirmedAt)}: too long ago to enter now`, `A confirmation counts for ${cfg.sweepMaxAgeHours} hours. Wait for a new sweep.`);
+    case 'unclear': return say(`No clean sweep: price has traded through ${lvl} for 24 hours`, 'A stop hunt goes through a level that was holding, and comes straight back.');
+    case 'no-price': return say('The sweep cannot be confirmed without your platform\'s price', `The candles are ${spec.proxy}, which trades at a different price. Give the price your platform shows now.`, null);
+    default: return say('The sweep cannot be confirmed: no 1-hour candles', 'The price data did not load. Try again in a minute.', null);
+  }
+}
+
+/**
+ * How long a verdict may be used: 30 minutes, or less if the news blackout
+ * starts or the trading session changes first. After that, check again.
+ */
+function verdictExpiry({ nowMs, spec, ms, cfg, high }) {
+  const before = cfg.newsBlackoutBeforeMin * 60000;
+  const ends = [{ at: nowMs + cfg.verdictExpiryMin * 60000, why: `${cfg.verdictExpiryMin} minutes` }];
+  const next = high.find((e) => e.at - before > nowMs);
+  if (next) ends.push({ at: next.at - before, why: `news blackout for ${next.currency} ${next.title}` });
+  if (ms.open) { const edge = nextSessionEdge(nowMs, spec); ends.push({ at: edge.at, why: edge.label }); }
+  return ends.reduce((a, b) => (b.at < a.at ? b : a));
+}
+
 // ---------------------------------------------------------------------------
 // The gate
 // ---------------------------------------------------------------------------
 
-export function evaluateTrade({ plan: rawPlan, snapshot: snap, ctx = {}, config: userConfig = {}, journal = [], nowMs = Date.now() }) {
+export function evaluateTrade({ plan: rawPlan, snapshot: snap, ctx = {}, config: userConfig = {}, journal = [], nowMs = Date.now(), rules = RULES }) {
   const plan = normalizePlan(rawPlan);
   const cfg = resolveConfig(userConfig);
   const spec = (snap && snap.spec) || resolveInstrument(plan.symbol, cfg);
@@ -294,6 +392,7 @@ export function evaluateTrade({ plan: rawPlan, snapshot: snap, ctx = {}, config:
   const px = (x) => fmtPrice(spec, x);
   const dist = (x) => fmtDistance(spec, x);
   const at = (t) => localStamp(t, tz, nowMs);
+  const caps = []; // reasons this trade can be CAUTION at best, whatever it scores
   const nights = intraday ? 0 : Math.max(0, Math.round(plan.holdNights ?? cfg.swingHoldNights));
 
   const usdTo = { ...((snap && snap.usdTo) || ctx.usdTo || {}) };
@@ -334,11 +433,37 @@ export function evaluateTrade({ plan: rawPlan, snapshot: snap, ctx = {}, config:
     }
   }
 
+  // ---- Stop hunt: only a closed 1-hour candle confirms one -------------------
+  const sweep = plan.setup === 'sweep' ? readSweep(snap, plan, cfg, nowMs) : null;
+  const pending = !!sweep && sweep.state !== 'confirmed'; // no entry or stop yet
+  if (sweep) {
+    const t = sweepText({ sweep, spec, cfg, dir, px, dist, at });
+    if (sweep.state === 'confirmed') {
+      // The plan is redrawn from here: entry at the current price, stop beyond the sweep.
+      const digits = spec.digits ?? 5;
+      const tick = 10 ** -digits;
+      const beyond = sweep.extreme - dir * Math.max(cfg.sweepStopBufferAtr * sweep.atr, spec.spread);
+      const stop = Number((dir === 1 ? Math.floor(beyond / tick + 1e-6) * tick : Math.ceil(beyond / tick - 1e-6) * tick).toFixed(digits));
+      const own = isNum(plan.stop) && (stop - plan.stop) * dir >= 0; // theirs is already further out
+      plan.entry = Number((snap.price - snap.basis).toFixed(digits));
+      if (!own) plan.stop = stop;
+      add('Plan', 'pass', t.title);
+      add('Plan', 'info', `Entry is the current price ${px(plan.entry)}, stop ${px(plan.stop)}`, `${own ? 'Your stop is already beyond' : 'The stop goes beyond'} the sweep's ${t.tip} (${px(sweep.extreme)}). Reward:risk is worked out from the current price, not from the level.`);
+      if (spec.proxy) add('Plan', 'info', 'Confirm the candle on your own platform', `It was read from ${spec.proxy}. Your broker's 1-hour candle can close on the other side of the level.`);
+    } else {
+      add('Plan', sweep.state === 'broken' ? 'block' : 'wait', t.title, t.detail);
+      if (t.next) hints.push(t.next);
+    }
+  }
+
   // ---- Plan basics --------------------------------------------------------
   let planOk = true;
-  if (plan.stop == null) { add('Plan', 'block', 'No stop-loss', 'Decide where you are wrong before you enter. Every trade needs a stop, placed with the order.'); planOk = false; }
+  if (pending) {
+    planOk = false; // entry and stop are set once a candle has confirmed the sweep
+    if (plan.target != null && (plan.target - plan.level) * dir <= 0) add('Plan', 'block', 'Target is on the wrong side of the level');
+  } else if (plan.stop == null) { add('Plan', 'block', 'No stop-loss', 'Decide where you are wrong before you enter. Every trade needs a stop, placed with the order.'); planOk = false; }
   else if ((plan.entry - plan.stop) * dir <= 0) { add('Plan', 'block', 'Stop-loss is on the wrong side of entry', plan.side === 'long' ? 'For a buy, the stop must be below entry.' : 'For a sell, the stop must be above entry.'); planOk = false; }
-  if (plan.target == null) add('Plan', 'warn', 'No target set', 'Without a target the reward:risk cannot be checked.');
+  if (pending) { /* the target is checked against the level above */ } else if (plan.target == null) add('Plan', 'warn', 'No target set', 'Without a target the reward:risk cannot be checked.');
   else if ((plan.target - plan.entry) * dir <= 0) { add('Plan', 'block', 'Target is on the wrong side of entry'); planOk = false; }
   if (spec.generic) add('Plan', 'info', `${spec.code} uses generic settings`, `Assumed spread ${dist(spec.spread)}, ${spec.contractSize.toLocaleString('en-US')} units a lot, ${spec.leverage}:1 leverage. Enter your broker's values in settings.`);
   if (plan.lots != null) {
@@ -432,14 +557,14 @@ export function evaluateTrade({ plan: rawPlan, snapshot: snap, ctx = {}, config:
     if (intraday) {
       add('Timing', 'wait', ms.label, `Reopens ${reopen}. Spreads are wide for the first minutes.`);
       hints.push(`Re-check after the market reopens (${reopen}).`);
-    } else add('Timing', 'info', ms.label, `Reopens ${reopen}. A pending order fills at the opening price if the market gaps past it.`);
+    } else add('Timing', 'info', ms.label, `Reopens ${reopen}, and prices can gap over the break. Run the check again after the open.`);
   } else {
     if (ms.state === 'rollover') {
       const end = zonedEpoch(ms.nyDate, '18:15', NY);
       add('Timing', 'wait', 'Rollover: spreads are often several times normal', `Wait until about 18:15 New York (${at(end)}).`);
       hints.push(`Re-check after ${at(end)}.`);
     }
-    if (ms.holiday) add('Timing', ['early', 'us'].includes(ms.holiday.type) ? 'warn' : 'info', `${ms.holiday.name}: thin trading`, spec.dailyBreak && ['early', 'us'].includes(ms.holiday.type) ? 'US metals and oil close early or stay shut; spreads widen.' : 'Liquidity is thin: spreads widen and moves can be erratic.');
+    if (ms.holiday) add('Timing', ['early', 'us'].includes(ms.holiday.type) ? 'warn' : 'info', `${ms.holiday.name}: thin trading`, spec.dailyBreak && ['early', 'us'].includes(ms.holiday.type) ? `US ${spec.kind === 'index' ? 'stocks and index futures' : 'metals and oil'} close early or stay shut; spreads widen.` : 'Liquidity is thin: spreads widen and moves can be erratic.');
     if (intraday) {
       const nyMin = toMinutes(ms.nyTime);
       if (ms.minutesToWeekClose != null && ms.minutesToWeekClose <= 120) {
@@ -466,20 +591,26 @@ export function evaluateTrade({ plan: rawPlan, snapshot: snap, ctx = {}, config:
     : (nights > 0 ? (rolloversAfter(nowMs, nights).slice(-1)[0] || { at: nowMs + 7 * 86400000 }).at : nowMs + 86400000);
   const before = cfg.newsBlackoutBeforeMin;
   const after = cfg.newsBlackoutAfterMin;
-  const evs = eventsBetween(nowMs - after * 60000, Math.max(holdEnd, nowMs + before * 60000), { live: ctx.calendar, extraEvents: cfg.extraEvents })
+  // After a release, new entries wait for one full 1-hour candle (and at least `after` minutes).
+  const clearAt = (e) => Math.max(e.at + after * 60000, rules.news ? fullHourAfter(e.at) : 0);
+  const inBlackout = (e) => e.at - nowMs <= before * 60000 && (nowMs <= e.at + after * 60000 || (rules.news && nowMs < fullHourAfter(e.at)));
+  const evs = eventsBetween(nowMs - Math.max(after, rules.news ? 120 : 0) * 60000, Math.max(holdEnd, nowMs + before * 60000), { live: ctx.calendar, extraEvents: cfg.extraEvents })
     .map((e) => ({ ...e, eff: impactFor(e, spec) }))
     .filter((e) => e.eff && e.eff !== 'low');
   if (!ctx.calendar) add('Data', 'warn', 'Live economic calendar unavailable', 'Only central bank decisions, US jobs reports and oil inventories (usual dates) were checked. Check the week\'s calendar on forexfactory.com before trading.');
+  for (const e of groupEvents(evs.filter((x) => x.eff === 'high' && inBlackout(x)))) {
+    const clear = at(clearAt(e));
+    add('Timing', 'wait', `${e.title} (${e.currency}) at ${at(e.at)}${e.approxTime ? ' (time approximate)' : ''}`,
+      `High-impact news: spreads widen and price can jump through stops. Wait until ${rules.news ? `the first full 1-hour candle after it has closed (${clear})` : `${after} minutes after it`}.`);
+    hints.push(`Re-check after ${clear}.`);
+  }
   for (const e of evs) {
     const diff = (e.at - nowMs) / 60000;
     if (e.eff === 'holiday') {
       if (diff > -720 && diff < 1440) add('Timing', 'info', `${e.currency} bank holiday: ${e.title}`, 'Thinner trading in that currency.');
       continue;
     }
-    if (e.eff === 'high' && diff <= before && diff >= -after) {
-      add('Timing', 'wait', `${e.title} (${e.currency}) at ${at(e.at)}${e.approxTime ? ' (time approximate)' : ''}`, `High-impact news: spreads widen and price can jump through stops. Wait until ${after} minutes after it.`);
-      hints.push(`Re-check after ${at(e.at + after * 60000)}.`);
-    } else if (e.eff === 'medium' && diff <= 15 && diff >= -5) {
+    if (e.eff === 'medium' && diff <= 15 && diff >= -5) {
       add('Timing', 'warn', `${e.title} (${e.currency}) at ${at(e.at)}`, 'Medium-impact news: expect a quick spike.');
     }
   }
@@ -507,6 +638,7 @@ export function evaluateTrade({ plan: rawPlan, snapshot: snap, ctx = {}, config:
   let scoreRes = null;
   let room = { roomR: NaN, level: null };
   const basis = snap ? snap.basis : null;
+  const lv = (x) => (isNum(x) ? (basis == null ? x : x - basis) : x); // chart price to the user's platform
   let atrT = NaN;
   if (!hasData) {
     add('Data', 'warn', 'Market data unavailable: chart checks skipped', (snap?.dataErrors || []).join('; ') || 'Could not fetch prices.');
@@ -515,7 +647,8 @@ export function evaluateTrade({ plan: rawPlan, snapshot: snap, ctx = {}, config:
     for (const e of snap.dataErrors || []) add('Data', 'info', e);
     if (ms.open && snap.dataTime && nowMs - snap.dataTime > 15 * 60000) add('Data', 'warn', `Price data is ${Math.round((nowMs - snap.dataTime) / 60000)} min old`, 'The data source may be delayed. Check the price on your platform.');
     if (spec.proxy) {
-      if (basis == null) add('Data', 'info', `Chart data is ${spec.proxy}`, `It trades at a different price from your broker's ${spec.code} (the futures "basis", often a few dollars). Trends and volatility carry over; levels are in futures terms and the price-distance checks are skipped. Enter your platform's current price to convert them.`);
+      if (basis == null) add('Data', 'info', `Chart data is ${spec.proxy}`, `It trades at a different price from your broker's ${spec.code}${spec.feed === 'futures' ? ' (the futures "basis", often a few dollars)' : ''}. Trends and volatility carry over; levels are in ${spec.feed} terms and the price-distance checks are skipped. Enter your platform's current price to convert them.`);
+      else if (Math.abs(basis) < spec.pip / 2) add('Data', 'info', 'Your platform and the chart data show the same price', `The chart data is ${spec.proxy}; no level had to be shifted.`);
       else add('Data', 'info', 'Levels converted to your platform\'s prices', `${spec.proxy} is ${basis >= 0 ? 'above' : 'below'} your price by ${dist(Math.abs(basis))}; every level is shifted by that.`);
     }
     if (isNum(plan.brokerPrice) && Math.abs(price - plan.brokerPrice) > price * (spec.proxy ? 0.03 : 0.005)) add('Data', 'warn', `Your platform price ${px(plan.brokerPrice)} is far from the market data (${px(price)})`, 'Check the instrument and the price you entered.');
@@ -528,7 +661,7 @@ export function evaluateTrade({ plan: rawPlan, snapshot: snap, ctx = {}, config:
         if (plan.target != null && (brokerNow - plan.target) * dir >= 0) add('Plan', 'block', `Price ${px(brokerNow)} is already past your target`, 'The move has happened. Do not chase it.');
         else if ((brokerNow - plan.stop) * dir <= 0) add('Plan', 'block', `Price ${px(brokerNow)} is already through your stop`, 'The idea is invalid at current prices.');
         else if (ms.open && distAtr > cfg.maxEntryDistanceAtr) {
-          add('Plan', 'wait', `Price ${px(brokerNow)} is ${distAtr.toFixed(1)} ATR from your entry ${px(plan.entry)}`, 'Wait for price to come to your level: use an alert or a pending order instead of chasing.');
+          add('Plan', 'wait', `Price ${px(brokerNow)} is ${distAtr.toFixed(1)} ATR from your entry ${px(plan.entry)}`, 'Set a price alert and run the check again when it triggers. Do not leave a limit order.');
           hints.push(`Wait for price near ${px(plan.entry)} (now ${px(brokerNow)}).`);
         }
       }
@@ -563,14 +696,23 @@ export function evaluateTrade({ plan: rawPlan, snapshot: snap, ctx = {}, config:
 
     // Chart
     const big = intraday ? snap.daily.medium : snap.daily.longTerm;
-    if (big && big.state * dir <= -2) {
-      add('Chart', 'warn', `Against the ${intraday ? 'daily' : 'long-term'} trend (${big.label})`, `${intraday ? 'Intraday bounces against a strong daily trend' : 'Swing trades against a strong long-term trend'} fail more often than trades with it. Take it only on a clear reversal at a real level.`);
-    }
+    const against = rules.trend ? againstTrend(snap, dir, plan.horizon) : null;
+    if (against && against.driver) {
+      const { name, label, trend, changePct } = against.driver;
+      add('Chart', 'block', `Against the ${against.which} trend and the ${name}`, `The ${against.which} trend is a ${against.label}, and the ${label} (${trend}, ${changePct >= 0 ? '+' : ''}${changePct}% today) is against a ${dir === 1 ? 'buy' : 'sell'} too. A high score does not change this rule.`);
+    } else if (against) {
+      add('Chart', 'warn', `Against the ${against.which} trend (${against.label})`, 'CAUTION at best, whatever the score. Take it only on a clear reversal at a real level.');
+      caps.push(`Against the ${against.which} trend (${against.label}): CAUTION at best, whatever the score`);
+    } else if (!rules.trend && big && big.state * dir <= -2) add('Chart', 'warn', `Against the ${intraday ? 'daily' : 'long-term'} trend (${big.label})`);
     const ext = dir * snap.daily.distEma20Atr;
     if (ext >= 3) add('Chart', 'warn', `Chasing: price is ${ext.toFixed(1)} ATR ${dir === 1 ? 'above' : 'below'} its 20-day average`, 'Late entries after a big run have poor reward:risk. Wait for a pullback.');
     if (intraday && snap.m15 && isNum(snap.m15.atr) && snap.m15.atr > 0) {
       const e15 = (dir * (price - snap.m15.ema21)) / snap.m15.atr;
-      if (e15 >= 3) add('Chart', 'warn', `Stretched on the 15-minute chart (${e15.toFixed(1)} ATR from its 21-bar average)`, 'Short-term moves this far usually pause or pull back first.');
+      const far = cfg.stretchWaitAtr;
+      if (e15 >= far) {
+        add('Chart', rules.stretch ? 'wait' : 'warn', `Stretched on the 15-minute chart: price is ${e15.toFixed(1)} ATR ${dir === 1 ? 'above' : 'below'} its 21-bar average`, `Entering now is chasing. Wait until it is less than ${far} ATR away.`);
+        if (rules.stretch) hints.push(`Re-check once price is back within ${far} ATR (${dist(far * snap.m15.atr)}) of its 15-minute average, near ${px(lv(snap.m15.ema21 + dir * far * snap.m15.atr))}.`);
+      }
     }
     const rsiD = snap.daily.rsi;
     if ((dir === 1 && rsiD >= 80) || (dir === -1 && rsiD <= 20)) add('Chart', 'warn', `Daily RSI ${rsiD.toFixed(0)}: ${dir === 1 ? 'overbought' : 'oversold'}`, 'Momentum is stretched; the next move is often a pause.');
@@ -582,9 +724,11 @@ export function evaluateTrade({ plan: rawPlan, snapshot: snap, ctx = {}, config:
       roomR: room.roomR,
       stopAtr: planOk && isNum(atrT) ? stopDist / atrT : NaN,
       spreadShare,
-    }));
+    }), rules);
     if (isNum(room.roomR) && room.roomR < 1 && plan.target != null) {
-      add('Chart', 'warn', `${dir === 1 ? 'Resistance' : 'Support'} at ${px(room.level)} is only ${room.roomR.toFixed(1)}R from entry`, 'Price may stall before your target.');
+      const line = `${dir === 1 ? 'Resistance' : 'Support'} at ${px(room.level)} is only ${room.roomR.toFixed(1)}R from entry`;
+      add('Chart', 'warn', line, 'Price may stall before your target: CAUTION at best.');
+      if (rules.stretch) caps.push(`${line}, before your target`);
     }
   }
 
@@ -595,20 +739,21 @@ export function evaluateTrade({ plan: rawPlan, snapshot: snap, ctx = {}, config:
   let reason;
   if (count('stop')) { verdict = 'STOP'; reason = checks.find((c) => c.status === 'stop').title; }
   else if (count('block')) { verdict = 'NO_TRADE'; reason = checks.find((c) => c.status === 'block').title; }
-  else if (scoreRes && scoreRes.score < cfg.minScoreToTrade) { verdict = 'NO_TRADE'; reason = `Low-quality setup (score ${scoreRes.score}/100). Most losses come from marginal trades like this.`; }
+  else if (scoreRes && !pending && scoreRes.score < cfg.minScoreToTrade) { verdict = 'NO_TRADE'; reason = `Low-quality setup (score ${scoreRes.score}/100). Most losses come from marginal trades like this.`; }
   else if (count('wait')) { verdict = 'WAIT'; reason = checks.find((c) => c.status === 'wait').title; }
   else if (!scoreRes) { verdict = 'CAUTION'; reason = 'Chart conditions could not be checked'; }
-  else if (scoreRes.score < cfg.goScore || warnings > cfg.maxWarningsForGo) {
+  else if (scoreRes.score < cfg.goScore || caps.length || warnings > cfg.maxWarningsForGo) {
     verdict = 'CAUTION';
-    reason = scoreRes.score < cfg.goScore
+    const trendCap = caps.find((c) => c.startsWith('Against the '));
+    reason = trendCap || (scoreRes.score < cfg.goScore
       ? `Grade ${scoreRes.grade} setup (score ${scoreRes.score}/100; your GO bar is ${cfg.goScore})`
-      : `${warnings} warnings to respect`;
+      : caps[0] || `${warnings} warnings to respect`);
   } else { verdict = 'GO'; reason = `All checks passed, setup score ${scoreRes.score}/100`; }
 
   let suggestedLots = sizing && sizing.lots ? sizing.lots : 0;
   // A WAIT on a setup that would then be CAUTION gets the CAUTION size, so the
   // number shown is the one that applies once the wait is over.
-  const cautionLater = verdict === 'WAIT' && (!scoreRes || scoreRes.score < cfg.goScore || warnings > cfg.maxWarningsForGo);
+  const cautionLater = verdict === 'WAIT' && (!scoreRes || scoreRes.score < cfg.goScore || caps.length > 0 || warnings > cfg.maxWarningsForGo);
   let halved = false;
   if ((verdict === 'CAUTION' || cautionLater) && suggestedLots) {
     const half = stepFloor(suggestedLots / 2, spec.lotStep);
@@ -616,11 +761,12 @@ export function evaluateTrade({ plan: rawPlan, snapshot: snap, ctx = {}, config:
   }
   if (['STOP', 'NO_TRADE'].includes(verdict)) suggestedLots = 0;
   if (scoreRes && scoreRes.score < cfg.goScore && verdict !== 'STOP') {
-    const weak = scoreRes.components.filter((c) => c.pts < c.max * 0.5).map((c) => c.label.charAt(0).toLowerCase() + c.label.slice(1));
+    // A market with no dollar or yen driver (US30, EURGBP) has nothing weak there.
+    const weak = scoreRes.components.filter((c) => c.pts < c.max * 0.5 && !(pending && c.key === 'plan') && c.detail !== 'no single driver').map((c) => c.label.charAt(0).toLowerCase() + c.label.slice(1));
     if (weak.length) hints.push(`Weak spots: ${weak.join(', ')}.`);
   }
 
-  const lv = (x) => (isNum(x) ? (basis == null ? x : x - basis) : x);
+  const expiry = verdictExpiry({ nowMs, spec, ms, cfg, high: ahead });
   const lvPivots = snap && snap.pivots ? Object.fromEntries(Object.entries(snap.pivots).map(([k, v]) => [k, typeof v === 'number' && !['cprWidthPct'].includes(k) ? lv(v) : v])) : null;
   const day = snap && snap.day && snap.day.isToday ? snap.day : null;
   return {
@@ -628,9 +774,13 @@ export function evaluateTrade({ plan: rawPlan, snapshot: snap, ctx = {}, config:
     verdictLabel: VERDICTS[verdict].label,
     verdictTitle: VERDICTS[verdict].title,
     reason,
+    expires: { at: expiry.at, local: at(expiry.at), why: expiry.why },
+    trackRecord: trackRecordFor({ verdict, horizon: plan.horizon, rrNet: rr ? rr.rrNet : null }),
+    caps,
     plan,
+    sweep: sweep ? { ...sweep, pending } : null,
     symbol: { code: spec.code, name: spec.name, kind: spec.kind, proxy: spec.proxy || null },
-    spec: { contractSize: spec.contractSize, unit: spec.unit, digits: spec.digits, pip: spec.pip, spread: spec.spread, leverage: spec.leverage, minLot: spec.minLot, lotStep: spec.lotStep, kind: spec.kind, quote: spec.quote, base: spec.base },
+    spec: { contractSize: spec.contractSize, unit: spec.unit, digits: spec.digits, pip: spec.pip, spread: spec.spread, leverage: spec.leverage, minLot: spec.minLot, lotStep: spec.lotStep, kind: spec.kind, quote: spec.quote, base: spec.base, feed: spec.feed },
     name: spec.name,
     price: snap?.price,
     brokerPrice: hasData && basis != null ? snap.price - basis : null,

@@ -66,6 +66,7 @@ test('summarize: win rate, expectancy, profit factor and a month-block interval'
   assert.deepEqual(s.ci95R, [0, 0]);
   assert.equal(verdictOf(s), 'too few trades to judge');
   assert.equal(verdictOf({ n: 150, ci95R: [0.01, 0.2] }), 'positive after costs (95% interval above zero)');
+  assert.equal(verdictOf({ n: 150, ci95R: [0.001, 0.2] }), 'barely above zero after costs (95% interval starts at +0.001R, which can be luck)');
   assert.equal(verdictOf({ n: 150, ci95R: [-0.2, -0.01] }), 'negative after costs (95% interval below zero)');
   assert.deepEqual(summarize([]), { n: 0 });
 });

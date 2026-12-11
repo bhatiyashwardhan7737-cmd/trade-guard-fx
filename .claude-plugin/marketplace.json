@@ -4,15 +4,15 @@
     "name": "Trade Guard FX contributors"
   },
   "metadata": {
-    "description": "A pre-trade checklist and risk guard for forex, gold, silver and oil, as a Claude skill.",
-    "version": "1.0.1"
+    "description": "A pre-trade checklist and risk guard for forex, gold, silver, oil and US30, as a Claude skill.",
+    "version": "1.1.0"
   },
   "plugins": [
     {
       "name": "trade-guard-fx",
       "source": "./",
-      "description": "Pre-trade checklist and risk guard for forex, gold, silver and oil CFDs on MetaTrader-style accounts. Never places orders.",
-      "version": "1.0.1",
+      "description": "Pre-trade checklist and risk guard for forex, gold, silver, oil and US30 CFDs on MetaTrader-style accounts. Never places orders.",
+      "version": "1.1.0",
       "category": "finance"
     }
   ]

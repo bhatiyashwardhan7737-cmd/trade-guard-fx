@@ -110,7 +110,7 @@ export async function marketBrief(client, { config = {}, nowMs = Date.now() } = 
   const soon = events.filter((e) => !e.past && e.impact === 'high' && e.at - nowMs <= 48 * 3600e3);
   if (soon.length) {
     const fed = soon.find((e) => /federal funds|fomc/i.test(e.titles.join(' ')));
-    notes.push(`High-impact news in the next 48 hours: ${soon.slice(0, 4).map((e) => `${e.currency} ${e.title}, ${e.local}`).join('; ')}${soon.length > 4 ? `; and ${soon.length - 4} more` : ''}. No new entries from ${cfg.newsBlackoutBeforeMin} minutes before each until ${cfg.newsBlackoutAfterMin} minutes after.`);
+    notes.push(`High-impact news in the next 48 hours: ${soon.slice(0, 4).map((e) => `${e.currency} ${e.title}, ${e.local}`).join('; ')}${soon.length > 4 ? `; and ${soon.length - 4} more` : ''}. No new entries from ${cfg.newsBlackoutBeforeMin} minutes before each until one full 1-hour candle has closed after it. Close open trades and cancel pending orders before it.`);
     // localStamp starts with the time for today, with the weekday otherwise.
     if (fed) notes.push(`The Fed decides on rates ${/^\d/.test(fed.local) ? 'at' : 'on'} ${fed.local}. Every dollar pair, gold and silver can jump in seconds; spreads widen and stops can fill far from where they were set. Many traders are flat before it.`);
   }

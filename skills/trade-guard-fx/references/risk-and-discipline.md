@@ -49,8 +49,9 @@ Many trades are one bet in disguise. Buying EURUSD, buying GBPUSD, buying gold a
 
 The journal is what turns the checklist into feedback. Log every trade, including the ones that broke the rules:
 
-- `journal add` when the trade is placed: instrument, side, entry, stop, target, lots, setup name, and the verdict and score the check gave.
-- `journal close` when it ends: exit price, the platform's net P&L (`--pnl`, which includes swap and commission), whether the plan was followed, and any mistake ("moved stop", "no stop", "entered early", "news").
-- `journal stats` for the review: expectancy in R, profit factor, drawdown, worst streak, results by instrument, setup, verdict at entry, hour and weekday, and the cost of each mistake.
+- `journal add` when the trade is placed: instrument, side, entry, stop, target, lots and setup name. The verdict, the score and each score part come from your last check of that trade, if it had not expired. The journal also records whether you followed the skill: a trade taken on GO or CAUTION follows it, and one taken against WAIT, NO TRADE or STOP ignores it (`--skill followed|ignored` overrides that).
+- `manage` while it is open: from 60 minutes before high-impact news it tells you to close the trade or cancel the order, and by when.
+- `journal close` when it ends: exit price, the platform's net P&L (`--pnl`, which includes swap and commission), whether the plan was followed, and any mistake ("moved stop", "no stop", "entered early", "news"). The result is stored in R.
+- `journal stats` for the review: expectancy in R, profit factor, drawdown, worst streak, results by instrument, setup, verdict and score at entry, hour and weekday, and the cost of each mistake. "Followed the skill", "Ignored the skill" and "Not checked" are counted separately.
 
-Questions worth asking in a review: do GO trades beat CAUTION trades? Which setup pays and which does not? What did broken plans cost? Are losses bigger than planned (stops moved, gaps)? With fewer than 30 closed trades, the numbers are noise; say so.
+Questions worth asking in a review: did the trades that followed the skill do better than the ones that ignored it? Do GO trades beat CAUTION trades? Which setup pays and which does not? What did broken plans cost? Are losses bigger than planned (stops moved, gaps)? With fewer than 30 closed trades, the numbers are noise; say so.

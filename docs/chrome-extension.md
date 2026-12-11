@@ -2,10 +2,14 @@
 
 The side panel runs the same checks as the Claude skill, next to TradingView or your broker's web terminal. It has four tabs:
 
-- **Check:** enter a plan (market, buy or sell, intraday or swing, entry, stop-loss, target) and get the verdict, the suggested lots, the loss if stopped, reward:risk after costs, every check, the setup score, your entry, stop and target placed among the chart's levels, the spread, swap and margin, and the news due before the trading day ends. While the market is open it re-checks the plan every minute and tells you when the verdict changes.
-- **Market:** a 24-hour map of the Sydney, Tokyo, London and New York sessions in your time zone, with the rollover hour and high-impact news; what matters now; the dollar index, the US 10-year yield and VIX; the seven markets with their trends and daily ranges; this week's news; central-bank decisions; holidays; and a scan of your watchlist.
-- **Journal:** whether you can trade right now (loss limits, losses in a row, cooldown), open and closed trades, and a review of your results. Export and import use the same format as the skill's `tg journal`.
-- **Settings:** account balance, currency, leverage and time zone, risk limits, checklist thresholds, timing and news, your watchlist, and your broker's spreads and swaps.
+- **Check:** enter a plan (market, buy or sell, intraday or swing, entry, stop-loss, target) and get the verdict, until when it holds and how often such verdicts really won, the suggested lots, the loss if stopped, reward:risk after costs, every check, the setup score, your entry, stop and target placed among the chart's levels, the spread, swap and margin, and the news due before the trading day ends. While the market is open it re-checks the plan every minute and tells you when the verdict changes. For a stop hunt, choose **After a sweep**: type the level, and the check waits for a finished 1-hour candle to close back inside it.
+- **Market:** a 24-hour map of the Sydney, Tokyo, London and New York sessions in your time zone, with the rollover hour and high-impact news; what matters now; the dollar index, the US 10-year yield and VIX; the eight markets with their trends and daily ranges; this week's news; central-bank decisions; holidays; and a scan of your watchlist that marks the sides a rule would hold back.
+- **Journal:** whether you can trade right now (loss limits, losses in a row, cooldown), open and closed trades, and a review of your results, with the trades that followed the check, the ones that ignored it and the ones that were never checked counted separately. Export and import use the same format as the skill's `tg journal`.
+- **Settings:** account balance, currency, leverage and time zone, risk limits, checklist thresholds, timing and news, your watchlist, and your broker's spreads, swaps and contract sizes, with trading hours and price source for US30.
+
+**Open trades and news.** From 60 minutes before high-impact news, a red line at the top of every tab says "Close this trade before HH:MM" for each open trade in your journal. After the release, the trade's line in Journal says when the first full 1-hour candle has closed. This works only while the panel is open, it cannot see trades you have not logged, and it never closes anything for you.
+
+**Verdicts expire.** Each one holds for 30 minutes, or until the next news blackout or change of session if that comes first. Past that it is crossed out until the check runs again.
 
 ## Install
 
@@ -17,9 +21,9 @@ The side panel runs the same checks as the Claude skill, next to TradingView or 
 
 To update, replace the folder's contents with the new version and click the reload arrow on Trade Guard FX's card in `chrome://extensions`. Your settings and journal are kept. To remove it, click **Remove** on the same card; that also deletes its settings and journal, so export your journal first.
 
-## Gold, silver and oil: give your platform's price
+## Gold, silver, oil and US30: give your platform's price
 
-The panel's prices for gold, silver and oil are COMEX and NYMEX futures, which sit a few dollars away from your broker's CFD price. When you check one of them, a **Price on your platform now** field appears. Type the price your platform shows and the panel moves the chart's levels into your platform's prices, so your entry, stop and target are compared with the right levels. On TradingView it can read that price from the tab title for you. Currency pairs need nothing extra.
+The panel's prices for gold, silver, oil and US30 are COMEX, NYMEX and CBOT futures, which sit a few dollars away from your broker's CFD price (US30: sometimes more than a hundred points). When you check one of them, a **Price on your platform now** field appears. Type the price your platform shows and the panel moves the chart's levels into your platform's prices, so your entry, stop and target are compared with the right levels. A sweep on one of these markets cannot be confirmed without it. On TradingView it can read that price from the tab title for you. Currency pairs need nothing extra.
 
 ## Permissions, and why
 
@@ -39,7 +43,7 @@ Yahoo Finance's chart endpoint refuses requests that look like a browser but car
 
 ## Market detection
 
-**From this tab** recognises the market on TradingView (chart and symbol pages, and the price in the tab title), Investing.com, Yahoo Finance, Google Finance, FXStreet, and MetaTrader web terminals whose window title shows the symbol (such as "XAUUSD, H1"). Broker names like GOLD, XAUUSD.r, XAUUSDm or US OIL map to the same instruments. When it follows your tabs, it offers the market and waits for you to accept it; it never changes your plan on its own.
+**From this tab** recognises the market on TradingView (chart and symbol pages, and the price in the tab title), Investing.com, Yahoo Finance, Google Finance, FXStreet, and MetaTrader web terminals whose window title shows the symbol (such as "XAUUSD, H1"). Broker names like GOLD, XAUUSD.r, XAUUSDm, US OIL or DJ30 map to the same instruments. When it follows your tabs, it offers the market and waits for you to accept it; it never changes your plan on its own.
 
 ## Troubleshooting
 

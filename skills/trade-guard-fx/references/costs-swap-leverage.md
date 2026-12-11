@@ -11,12 +11,13 @@ Every number below is a typical value as of `SPECS_AS_OF` in `scripts/engine/ins
 | XAUUSD (gold) | 100 oz | dollars | $100 per $1.00 | $1 per $1.00 |
 | XAGUSD (silver) | 5,000 oz | dollars | $500 per $0.10 | $5 per $0.10 |
 | USOIL (WTI) | 1,000 barrels | dollars | $100 per $0.10 | $1 per $0.10 |
+| US30 (Dow Jones) | 1 x the index | points | $1 a point | not available: the smallest trade is 0.1 lot, $0.10 a point |
 
-The minimum position is 0.01 lot and the step is 0.01 at most brokers (`minLot`, `lotStep`). For yen pairs the P&L is in yen and is converted to the account currency at the current USDJPY rate, so the pip value moves with the yen. `tg costs SYMBOL --lots N` prints all of this for a given size.
+The minimum position is 0.01 lot and the step is 0.01 at most brokers (`minLot`, `lotStep`); for US30 the default is 0.1. Index contracts differ from broker to broker more than the others do. The default here is $1 a point for one lot, so compare yours first and set what differs (`config set instruments.US30.contractSize 1`). For yen pairs the P&L is in yen and is converted to the account currency at the current USDJPY rate, so the pip value moves with the yen. `tg costs SYMBOL --lots N` prints all of this for a given size.
 
 ## Spread
 
-The spread is paid on every trade. The defaults: gold $0.30, silver $0.03, oil $0.04, EURUSD 1.2 pips, GBPUSD 1.5, USDJPY 1.4, GBPJPY 3.0. Spreads widen at the rollover (17:00 New York), around big news, on holidays and in the Asian session for non-Asian pairs.
+The spread is paid on every trade. The defaults: gold $0.30, silver $0.03, oil $0.04, EURUSD 1.2 pips, GBPUSD 1.5, USDJPY 1.4, GBPJPY 3.0, US30 2.5 points. The US30 figure is an estimate for a standard account (IC Markets [shows 1.4 points on average](https://ic.com/global/en/trading-pricing/spreads)). Set your own with `config set instruments.US30.spread 2.5`. Spreads widen at the rollover (17:00 New York), around big news, on holidays and in the Asian session for non-Asian pairs.
 
 What matters is the spread compared with the stop. The check warns when the spread is 10% of the stop distance or more and blocks at 25% (`spreadWarnPctOfStop`, `spreadBlockPctOfStop`): a stop that close sits inside the noise of the spread. Example: a 4-pip stop on GBPJPY with a 3-pip spread is blocked.
 
@@ -34,7 +35,7 @@ A position open at 17:00 New York pays or earns swap. Brokers quote it in the co
 
 The policy rates (`POLICY_RATES`, dated `RATES_AS_OF`) are USD 4.0%, EUR 2.0%, GBP 3.75%, JPY 1.0%, gold and silver 0.5%, oil 0%, with a markup of 1.5% a year (`swapMarkupPct`). Update them when a central bank moves.
 
-Triple swap is charged on Wednesday for currencies and metals and on Friday for oil (see `fx-market-rules.md`). Examples from the estimate in December 2026:
+Triple swap is charged on Wednesday for currencies and metals and on Friday for oil and US30 (see `fx-market-rules.md`). Examples from the estimate in December 2026:
 
 | Position | Swap a night |
 |---|---|
@@ -53,7 +54,7 @@ Margin is the deposit a position ties up: notional value / leverage. Notional = 
 
 Retail leverage caps where the user's broker is regulated:
 
-| Regulator | Major currency pairs | Other pairs, gold | Silver, oil, other commodities |
+| Regulator | Major currency pairs | Other pairs, gold, major indices such as US30 | Silver, oil, other commodities |
 |---|---|---|---|
 | EU (ESMA), UK (FCA), Australia (ASIC) | 30:1 | 20:1 | 10:1 |
 | United States (CFTC, NFA) | 50:1 | 20:1 (other pairs) | CFDs are not offered to US retail clients |

@@ -237,7 +237,7 @@ details[open] > summary::before { transform: rotate(45deg); margin-bottom: 4px; 
 
 /* ---- Check: the plan ------------------------------------------------------ */
 
-#discipline-strip:empty { display: none; }
+#discipline-strip:empty, #news-strip:empty { display: none; }
 .strip {
   margin-top: 12px; padding: 8px 12px; font-size: 13px;
   border-left: 4px solid var(--ink-3); border-radius: 0 6px 6px 0; background: var(--sunk);
@@ -304,6 +304,11 @@ details.more > .nums { margin-top: 10px; }
   line-height: 1; letter-spacing: .03em;
 }
 .verdict-sub { font-size: 13.5px; font-weight: 600; }
+.verdict-until, .verdict-record { margin-top: 6px; font-size: 12.5px; }
+/* Expired: the band loses its colour and the word is struck out, so an old GO cannot pass for a live one. */
+.verdict.expired { --v: var(--sunk); --v-ink: var(--ink-2); box-shadow: inset 0 0 0 1px var(--rule-strong); }
+.verdict.expired .verdict-word { text-decoration: line-through; text-decoration-thickness: 4px; }
+.verdict.expired .verdict-until { font-weight: 700; color: var(--ink); }
 .verdict.changed { animation: restamp .8s ease-out; }
 @keyframes restamp { from { filter: brightness(1.4) saturate(1.2); } to { filter: none; } }
 
@@ -478,6 +483,8 @@ ul.plain li + li { border-top: 1px solid var(--rule); }
 .scan td.sc { font-size: 15px; font-weight: 500; color: var(--ink-2); }
 .scan td.sc.hi { font-weight: 800; color: var(--ink); }
 .scan td.sc.lo { color: var(--ink-3); opacity: .75; }
+.scan td.sc.no .sc-n { text-decoration: line-through; }
+.scan td.sc small { font-weight: 500; }
 .scan td.act { vertical-align: middle; }
 
 /* ---- Journal -------------------------------------------------------------- */
@@ -513,6 +520,9 @@ ul.plain li + li { border-top: 1px solid var(--rule); }
 .trade + .trade { border-top: 1px solid var(--rule); }
 .trade-sym { margin-right: 4px; font-weight: 800; }
 .trade-meta { margin-top: 2px; font-size: 12.5px; color: var(--ink-2); }
+.trade-news { margin-top: 6px; font-size: 12.5px; color: var(--ink-2); }
+.trade-news.n-ACT { padding: 6px 10px; border-left: 4px solid var(--stop); background: var(--no-band); color: var(--ink); }
+.trade-news.n-WAIT { padding: 6px 10px; border-left: 4px solid var(--hold); background: var(--hold-band); color: var(--ink); }
 .trade-actions { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
 
 .close-form, .add-form {
